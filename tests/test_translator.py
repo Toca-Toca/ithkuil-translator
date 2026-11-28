@@ -1098,6 +1098,24 @@ def test_legal_boilerplate_guardrails_chunking_and_decompiler_grammar() -> None:
     assert "license mit" in decompile_sentence(p_mit).natural_english.lower()
 
 
+def test_decompiler_coordination_and_chained_relative_and_loc_clauses() -> None:
+    from ithkuil_translator.decompiler import decompile_sentence
+
+    mit_sample = (
+        "asšala aksfulúrju'u zo aztmulúrju'u zo atpsulúrju'u zo aštkulúrju'u "
+        "arkala arkţálu'u alpzálu'u agmlalôru'u "
+        "ňü abldalo agnvaluo ňü avlgalo "
+        "amtbali'a aflrali'a avkšali'a"
+    )
+    en = decompile_sentence(mit_sample).natural_english
+    assert "uses, copies, modifies, merges" in en
+    assert "explicit, implicit, is not limited" in en
+    assert "They are author or holder" in en
+    assert "at contract, tort, otherwise" in en
+    assert "It is disjunction" not in en
+
+
+
 
 
 

@@ -768,6 +768,23 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
     return core_en, False
 
 
+def _coordinator_word(item: DecompiledFormative) -> str | None:
+    """Return 'or' / 'and' when a formative purely encodes a logical disjunction/conjunction."""
+    spec = item.spec
+    base = _clean_root_label(item.root_entry)
+    if (
+        base in ("disjunction", "conjunction")
+        and spec.polarity == "POSITIVE"
+        and spec.temporal_context == "PRESENT"
+        and not spec.referent
+        and not spec.object_referent
+        and not spec.proper_noun
+        and not item.affixes
+    ):
+        return "or" if base == "disjunction" else "and"
+    return None
+
+
 def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
     """Assemble deterministic natural English sentences from decompiled formatives."""
     if not decoded:
@@ -781,12 +798,92 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
         "after ", "during ", "instead of ", "on behalf of ", "for fear of ",
         "that ", "who/which ", "which ", "in order to ", "in order that ", "so that ", "lest ",
     )
+    _chainable_prep_cases = (Case.LOC, Case.INS, Case.COM, Case.ABL, Case.ALL)
 
     out_parts: list[str] = []
+    pending_coord: str | None = None
+    prev_item: DecompiledFormative | None = None
+    rlt_lead_subj: str | None = None
+    rlt_has_deliberate = False
+    rlt_has_is = False
+
     for item in decoded:
+        coord = _coordinator_word(item)
+        if coord is not None:
+            pending_coord = coord
+            continue
+
         clause, is_sub = _render_natural_clause(item)
+        is_rlt = item.spec.is_framed and item.spec.case == Case.RLT
+
+        # Reset RLT chain tracking when leaving consecutive RLT clauses
+        prev_was_rlt = bool(prev_item and prev_item.spec.is_framed and prev_item.spec.case == Case.RLT)
+        if not is_rlt:
+            rlt_lead_subj = None
+            rlt_has_deliberate = False
+            rlt_has_is = False
+
         if not out_parts:
-            out_parts.append(clause[0].upper() + clause[1:])
+            prefix = f"{pending_coord.capitalize()} " if pending_coord else ""
+            pending_coord = None
+            out_parts.append(prefix + clause[0].upper() + clause[1:])
+        elif pending_coord is not None:
+            coord_word = pending_coord
+            pending_coord = None
+            prev = out_parts[-1].rstrip(".!?")
+
+            # Collapse parallel predicates like "They are author" + "or" + "They are holder" -> "They are author or holder"
+            merged = False
+            if prev_item is not None and not is_rlt:
+                prev_clause, _ = _render_natural_clause(prev_item)
+                prev_subj_m = re.match(r"^((?:I|you|he/she|it|we|they|one)\s+(?:am|are|is|was|were|will be)\s+)(.+)$", prev_clause, re.IGNORECASE)
+                cur_subj_m = re.match(r"^((?:I|you|he/she|it|we|they|one)\s+(?:am|are|is|was|were|will be)\s+)(.+)$", clause, re.IGNORECASE)
+                if prev_subj_m and cur_subj_m and prev_subj_m.group(1).lower() == cur_subj_m.group(1).lower():
+                    out_parts[-1] = f"{prev} {coord_word} {cur_subj_m.group(2)}"
+                    merged = True
+
+            if not merged:
+                if is_rlt and prev_was_rlt and clause.startswith("who/which "):
+                    trimmed = clause[len("who/which "):]
+                    for subj_tok in ("he/she ", "it ", "one ", "they ", "we "):
+                        if trimmed.lower().startswith(subj_tok):
+                            trimmed = trimmed[len(subj_tok):]
+                            break
+                    if rlt_has_deliberate and trimmed.startswith("deliberately "):
+                        trimmed = trimmed[len("deliberately "):]
+                    out_parts[-1] = f"{prev} {coord_word} {trimmed}"
+                else:
+                    out_parts[-1] = f"{prev} {coord_word} {clause}"
+        elif is_rlt and prev_was_rlt and clause.startswith("who/which "):
+            # Chain consecutive relative clauses cleanly: "who/which one deliberately uses, copies, modifies..."
+            prev = out_parts[-1].rstrip(".!?")
+            trimmed = clause[len("who/which "):]
+            stripped_subj = False
+            for subj_tok in ("he/she ", "it ", "one ", "they ", "we ", "I ", "you "):
+                if trimmed.lower().startswith(subj_tok.lower()):
+                    if rlt_lead_subj is None or subj_tok.strip().lower() in ("it", "one", rlt_lead_subj):
+                        trimmed = trimmed[len(subj_tok):]
+                        stripped_subj = True
+                    break
+            if rlt_has_deliberate and trimmed.startswith("deliberately "):
+                trimmed = trimmed[len("deliberately "):]
+            if rlt_has_is and stripped_subj and trimmed.startswith("is ") and not trimmed.startswith("is not "):
+                trimmed = trimmed[len("is "):]
+            out_parts[-1] = f"{prev}, {trimmed}"
+        elif (
+            prev_item is not None
+            and item.spec.part_of_speech == PartOfSpeech.NOUN
+            and prev_item.spec.part_of_speech == PartOfSpeech.NOUN
+            and not item.spec.referent
+            and not prev_item.spec.referent
+            and item.spec.case == prev_item.spec.case
+            and item.spec.case in _chainable_prep_cases
+            and is_sub
+        ):
+            # Merge consecutive same-preposition noun modifiers: "at contract, tort, otherwise"
+            prev = out_parts[-1].rstrip(".!?")
+            noun_tail = re.sub(r"^(?:at|using|with|from|toward)\s+", "", clause)
+            out_parts[-1] = f"{prev}, {noun_tail}"
         elif is_sub:
             prev = out_parts[-1].rstrip(".!?")
             sep = " " if clause.startswith(_space_prefixes) else ", "
@@ -802,6 +899,15 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
                 if not prev.endswith((".", "!", "?")):
                     out_parts[-1] = f"{prev}."
                 out_parts.append(clause[0].upper() + clause[1:])
+
+        if is_rlt and not prev_was_rlt and clause.startswith("who/which "):
+            after_rel = clause[len("who/which "):]
+            m_subj = re.match(r"^(he/she|it|one|they|we|i|you)\b", after_rel, re.IGNORECASE)
+            rlt_lead_subj = m_subj.group(1).lower() if m_subj else None
+            rlt_has_deliberate = "deliberately " in after_rel
+            rlt_has_is = bool(m_subj and after_rel[len(m_subj.group(1)):].lstrip().startswith("is "))
+
+        prev_item = item
 
     if out_parts and not out_parts[-1].endswith((".", "!", "?")):
         out_parts[-1] += "."
