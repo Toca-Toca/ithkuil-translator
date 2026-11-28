@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ithkuil-translator"
+version = "0.1.0"
+description = "English to New Ithkuil (Ithkuil IV) neuro-symbolic translator with a Pydantic LLM semantic parser, rule-based morphological compiler, and schematic SVG/PNG script renderer."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.0.0",
+    "ollama>=0.3.0",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+ithkuil-translate = "ithkuil_translator.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

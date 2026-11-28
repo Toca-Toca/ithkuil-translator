@@ -1,0 +1,33 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & local environment
+.env
+.env.*
+
+# Local models & raw upstream dumps
+models/
+*.gguf
+data_raw/
+
+# Scratch / ad-hoc generated outputs (keep examples/ tracked)
+/*.png
+/*.svg
+!examples/*.png
+!examples/*.svg
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

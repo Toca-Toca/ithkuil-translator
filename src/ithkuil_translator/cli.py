@@ -1,0 +1,219 @@
+"""CLI for the English -> New Ithkuil (Ithkuil IV) Translator."""
+
+from __future__ import annotations
+
+import argparse
+from contextlib import nullcontext
+import json
+from pathlib import Path
+import sys
+
+from .lexicon import load_roots_json
+from .morphology import MorphologicalCompiler
+from .parser import (
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_GGUF_MODEL,
+    DEFAULT_LLAMA_SERVER_BIN,
+    GeminiSemanticParser,
+    LlamaCppSemanticParser,
+    OfflineHeuristicParser,
+    SemanticParser,
+)
+from .svg_script import render_sentence_png, render_sentence_svg
+
+
+def _build_parser_instance(args: argparse.Namespace):
+    if args.offline or args.backend == "offline":
+        return OfflineHeuristicParser(), nullcontext()
+    if args.gemini or args.backend == "gemini":
+        gemini_model = args.gemini_model or DEFAULT_GEMINI_MODEL
+        return GeminiSemanticParser(model=gemini_model, api_key=args.api_key), nullcontext()
+    if args.llama_cpp or args.backend == "llamacpp":
+        parser = LlamaCppSemanticParser(
+            base_url=args.llamacpp_url,
+            server_bin=args.llamacpp_bin,
+            model_path=args.gguf,
+        )
+        return parser, parser
+    return SemanticParser(model=args.model, host=args.host), nullcontext()
+
+
+import re as _re
+from .schemas import TranslationPlan as _TranslationPlan
+
+
+def _split_sentences(text: str) -> list[str]:
+    """Split text into individual sentences for multi-sentence story mode."""
+    parts = _re.split(
+        r'(?<=[.!?])\s+|(?<=[.!?][*"\'”’)\]])\s+|(?<=[.!?][*"\'”’)\]]{2})\s+',
+        text.strip(),
+    )
+    return [s.strip() for s in parts if s.strip()]
+
+
+def _parse_with_sentence_split(parser, text: str) -> _TranslationPlan:
+    """Batch multi-sentence inputs (>= 3 sentences) in chunks of 3 sentences
+    to reduce API calls and avoid rate limits without over-compressing long narratives."""
+    sentences = _split_sentences(text)
+    if len(sentences) < 3:
+        return parser.parse_plan(text)
+
+    if isinstance(parser, OfflineHeuristicParser):
+        return parser.parse_plan(text)
+
+    all_clauses = []
+    notes_parts = []
+    batch_size = 3
+    for idx in range(0, len(sentences), batch_size):
+        chunk = " ".join(sentences[idx : idx + batch_size])
+        try:
+            sub = parser.parse_plan(chunk)
+            all_clauses.extend(sub.clauses)
+            if sub.discourse_notes:
+                notes_parts.append(sub.discourse_notes)
+        except Exception as exc:  # noqa: BLE001
+            notes_parts.append(f"[skip: {exc}]")
+
+    if not all_clauses:
+        return parser.parse_plan(text)
+
+    return _TranslationPlan(
+        clauses=all_clauses,
+        discourse_notes=f"Batched sentence split ({len(sentences)} sentences). " + "; ".join(notes_parts) if notes_parts else None,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="ithkuil-translate",
+        description="English -> New Ithkuil (Ithkuil IV) Translator",
+    )
+    ap.add_argument("text", nargs="?", help="English text to translate")
+    ap.add_argument(
+        "--multi",
+        action="store_true",
+        help="Enable multi-clause decomposition (enabled by default)",
+    )
+    ap.add_argument(
+        "--single",
+        action="store_true",
+        help="Restrict output to the first primary formative only",
+    )
+    ap.add_argument(
+        "--backend",
+        choices=["llamacpp", "gemini", "ollama", "offline"],
+        default="llamacpp",
+        help="Semantic parser backend (default: llamacpp; use 'gemini' for Google AI Studio)",
+    )
+    ap.add_argument(
+        "--gemini",
+        action="store_true",
+        help="Shortcut for --backend gemini (Google AI Studio)",
+    )
+    ap.add_argument(
+        "--gemini-model",
+        default=DEFAULT_GEMINI_MODEL,
+        help=f"Google AI Studio model name (default: {DEFAULT_GEMINI_MODEL})",
+    )
+    ap.add_argument(
+        "--api-key",
+        default=None,
+        help="Google AI Studio API key (optional; defaults to GEMINI_API_KEY or .env)",
+    )
+    ap.add_argument(
+        "--offline",
+        action="store_true",
+        help="Shortcut for --backend offline",
+    )
+    ap.add_argument(
+        "--llama-cpp",
+        action="store_true",
+        help="Shortcut for --backend llamacpp",
+    )
+    ap.add_argument(
+        "--gguf",
+        type=Path,
+        default=DEFAULT_GGUF_MODEL,
+        help=f"Path to GGUF model for llama.cpp (default: {DEFAULT_GGUF_MODEL})",
+    )
+    ap.add_argument(
+        "--llamacpp-bin",
+        type=Path,
+        default=DEFAULT_LLAMA_SERVER_BIN,
+        help=f"Path to llama-server binary (default: {DEFAULT_LLAMA_SERVER_BIN})",
+    )
+    ap.add_argument(
+        "--llamacpp-url",
+        default=None,
+        help="URL of a running llama-server instance (e.g. http://127.0.0.1:8080)",
+    )
+    ap.add_argument("--model", default="qwen2.5:7b", help="Ollama model name (default: qwen2.5:7b)")
+    ap.add_argument("--host", default=None, help="Optional Ollama host URL")
+    ap.add_argument(
+        "--svg",
+        type=Path,
+        default=None,
+        help="Save rendered script (.svg or .png) to file path",
+    )
+    ap.add_argument(
+        "--roots-json",
+        type=Path,
+        default=None,
+        help="Optional path to an additional root lexicon JSON file",
+    )
+    ap.add_argument("--json-only", action="store_true", help="Print only the Semantic Parser JSON plan")
+
+    args = ap.parse_args(argv)
+    if not args.text:
+        ap.print_help()
+        return 1
+
+    if args.roots_json:
+        load_roots_json(args.roots_json)
+
+    parser, ctx = _build_parser_instance(args)
+    compiler = MorphologicalCompiler()
+
+    with ctx:
+        plan = _parse_with_sentence_split(parser, args.text)
+        if args.single:
+            plan.clauses = plan.clauses[:1]
+        if args.json_only:
+            print(plan.model_dump_json(indent=2))
+            return 0
+        compiled = compiler.compile_plan(plan)
+
+    print("=== NEW ITHKUIL (ITHKUIL IV) TRANSLATION ===")
+    print(f"Input   : {args.text}")
+    print(f"Ithkuil : {' '.join(c.full_phrase for c in compiled)}")
+    if plan.discourse_notes:
+        print(f"Notes   : {plan.discourse_notes}")
+    print()
+
+    for idx, item in enumerate(compiled, start=1):
+        print(f"--- Formative #{idx}: {item.full_phrase} ---")
+        if item.referential:
+            print(f"Referent: {item.referential.word} ({item.referential.gloss})")
+        print(f"Gloss   : {item.gloss}")
+        print(f"Stress  : {item.stress}")
+        print("JSON    :", json.dumps(item.spec.model_dump(mode="json"), ensure_ascii=False))
+        print("Slot Breakdown:")
+        for k, v in item.slots.items():
+            print(f"  - {k}: {v}")
+        print()
+
+    if args.svg:
+        if args.svg.suffix.lower() == ".png":
+            render_sentence_png(compiled, args.svg, title=args.text)
+            print(f"PNG script saved to: {args.svg}")
+        else:
+            svg_content = render_sentence_svg(compiled, title=args.text)
+            args.svg.parent.mkdir(parents=True, exist_ok=True)
+            args.svg.write_text(svg_content, encoding="utf-8")
+            print(f"SVG script saved to: {args.svg}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

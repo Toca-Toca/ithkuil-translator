@@ -1,0 +1,525 @@
+"""Unit and integration tests for English -> New Ithkuil (Ithkuil IV) translator."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+import xml.etree.ElementTree as ET
+
+import pytest
+from pydantic import ValidationError
+
+from ithkuil_translator.cli import main as cli_main
+from ithkuil_translator.lexicon import load_roots_json, lookup_affix, lookup_root
+from ithkuil_translator.morphology import MorphologicalCompiler
+from ithkuil_translator.parser import GeminiSemanticParser, LlamaCppSemanticParser, OfflineHeuristicParser, SemanticParser
+from ithkuil_translator.schemas import (
+    AgencyIntent,
+    Aspect,
+    Case,
+    EmotionValence,
+    Essence,
+    Evidentiality,
+    Formative,
+    Function,
+    Mood,
+    PartOfSpeech,
+    TranslationPlan,
+    Version,
+)
+from ithkuil_translator.svg_script import render_formative_svg, render_sentence_png, render_sentence_svg
+
+
+def test_translation_plan_schema_validation():
+    plan_payload = {
+        "clauses": [
+            {
+                "root_concept": "hunger",
+                "part_of_speech": "VERB",
+                "function": "STA",
+                "intensity": "EXTREME",
+                "polarity": "POSITIVE",
+                "temporal_context": "PRESENT",
+                "agency_intent": "NEUTRAL",
+                "case": "THM",
+                "referent": "1m",
+                "referent_case": "DAT",
+            },
+            {
+                "root_concept": "eat",
+                "part_of_speech": "VERB",
+                "function": "DYN",
+                "intensity": "NORMAL",
+                "polarity": "NEGATIVE",
+                "temporal_context": "PAST",
+                "agency_intent": "NEUTRAL",
+                "case": "EFF",
+                "referent": "1m",
+                "referent_case": "ACT",
+            },
+        ],
+        "discourse_notes": "Hungry due to not eating yesterday",
+    }
+    plan = TranslationPlan.model_validate(plan_payload)
+    assert len(plan.clauses) == 2
+    assert plan.clauses[0].root_concept == "hunger"
+    assert plan.clauses[0].intensity == "EXTREME"
+    assert plan.clauses[1].polarity == "NEGATIVE"
+    assert plan.clauses[1].temporal_context == "PAST"
+    assert plan.clauses[1].case == Case.EFF
+
+    with pytest.raises(ValidationError):
+        Formative.model_validate({"root_concept": "eat", "intensity": "ULTRA"})
+
+
+def test_english_lemmatizer_in_lexicon():
+    assert lookup_root("hungry").cr == "kt"
+    assert not lookup_root("hungry").is_neologism
+    assert not lookup_root("dropped").is_neologism
+    assert not lookup_root("shattered").is_neologism
+    assert not lookup_root("regretted").is_neologism
+    assert not lookup_root("warned").is_neologism
+    assert not lookup_root("saved").is_neologism
+
+
+def test_offline_heuristic_parser_english_hunger_eat():
+    parser = OfflineHeuristicParser()
+    plan = parser.parse_plan("I am extremely hungry because I didn't eat yesterday")
+    assert len(plan.clauses) == 2
+    c1, c2 = plan.clauses
+    assert c1.root_concept == "hunger"
+    assert c1.intensity == "EXTREME"
+    assert c1.agency_intent == AgencyIntent.NEUTRAL
+    assert c1.referent == "1m"
+
+    assert c2.root_concept == "eat"
+    assert c2.polarity == "NEGATIVE"
+    assert c2.temporal_context == "PAST"
+    assert c2.case == Case.EFF
+    assert c2.evidentiality == Evidentiality.EXPERIENTIAL
+    assert c2.mood == Mood.FAC
+
+
+def test_offline_heuristic_parser_english_accidental():
+    parser = OfflineHeuristicParser()
+    spec = parser.parse_single(
+        "Unfortunately, Budi apparently accidentally dropped the glass yesterday."
+    )
+    assert spec.root_concept == "drop"
+    assert spec.part_of_speech == PartOfSpeech.VERB
+    assert spec.version == Version.CPT
+    assert spec.agency_intent == AgencyIntent.ACCIDENTAL
+    assert spec.evidentiality == Evidentiality.INFERENCE
+    assert spec.mood == Mood.DUB
+    assert spec.emotion_valence == EmotionValence.REGRET
+
+
+def test_semantic_parser_with_mock_ollama_and_retry():
+    bad_response = {"message": {"content": "```json\n{\"clauses\": [{\"root_concept\": \"eat\", \"mood\": \"BAD\"}]}\n```"}}
+    good_payload = {
+        "clauses": [
+            {
+                "root_concept": "hunger",
+                "intensity": "EXTREME",
+                "polarity": "POSITIVE",
+                "temporal_context": "PRESENT",
+                "agency_intent": "NEUTRAL",
+                "case": "THM",
+            }
+        ]
+    }
+    good_response = {"message": {"content": f"```json\n{json.dumps(good_payload)}\n```"}}
+
+    mock_client = MagicMock()
+    mock_client.chat.side_effect = [bad_response, good_response]
+
+    with patch("ithkuil_translator.parser.ollama.Client", return_value=mock_client):
+        parser = SemanticParser(model="qwen2.5:7b", max_retries=1)
+        plan = parser.parse_plan("I am extremely hungry")
+
+    assert len(plan.clauses) == 1
+    assert plan.clauses[0].root_concept == "hunger"
+    assert plan.clauses[0].intensity == "EXTREME"
+    assert mock_client.chat.call_count == 2
+
+
+def test_morphological_compiler_slot_vii_and_referentials():
+    compiler = MorphologicalCompiler()
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="hunger",
+                function=Function.STA,
+                intensity="EXTREME",
+                polarity="POSITIVE",
+                temporal_context="PRESENT",
+                case=Case.THM,
+                referent="1m",
+                referent_case=Case.DAT,
+            ),
+            Formative(
+                root_concept="eat",
+                function=Function.DYN,
+                intensity="NORMAL",
+                polarity="NEGATIVE",
+                temporal_context="PAST",
+                case=Case.EFF,
+                referent="1m",
+                referent_case=Case.ACT,
+            ),
+        ]
+    )
+    compiled = compiler.compile_plan(plan)
+    assert len(compiled) == 2
+    assert compiled[0].referential.word == "lü"  # 1m + official DAT=ü
+    assert "üţm" in compiled[0].word   # Official ITY.D8 (extreme intensity)
+    assert compiled[1].referential.word == "lo"
+    assert "öräkt" in compiled[1].word  # Official NEG.D6 + TPP.D2 (negative + past)
+
+
+def test_svg_and_png_generators(tmp_path: Path):
+    compiler = MorphologicalCompiler()
+    parser = OfflineHeuristicParser()
+    plan = parser.parse_plan("I am extremely hungry because I didn't eat yesterday")
+    compiled = compiler.compile_plan(plan)
+
+    single_svg = render_formative_svg(compiled[0])
+    assert ET.fromstring(single_svg).tag.endswith("svg")
+
+    multi_svg = render_sentence_svg(compiled, title="Script Test")
+    assert ET.fromstring(multi_svg).tag.endswith("svg")
+
+    png_out = render_sentence_png(compiled, tmp_path / "test.png", title="PNG Test")
+    assert png_out.exists()
+    assert png_out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # Verify 8-per-row grid wrapping for 10 formatives (1..10)
+    from PIL import Image
+
+    num_plan = parser.parse_plan("1 2 3 4 5 6 7 8 9 10")
+    num_compiled = compiler.compile_plan(num_plan)
+    grid_svg = render_sentence_svg(num_compiled, title="1..10 Grid")
+    root_el = ET.fromstring(grid_svg)
+    assert int(root_el.attrib["width"]) == 28 * 2 + 156 * 8
+    assert int(root_el.attrib["height"]) > 400
+
+    grid_png = render_sentence_png(num_compiled, tmp_path / "grid.png", title="1..10 Grid")
+    with Image.open(grid_png) as im:
+        assert im.size[0] == (28 * 2 + 156 * 8) * 2
+        assert im.size[1] > 800
+
+
+def test_cli_offline_end_to_end(tmp_path: Path, capsys):
+    png_out = tmp_path / "test.png"
+    rc = cli_main(
+        [
+            "I am extremely hungry because I didn't eat yesterday",
+            "--offline",
+            "--svg",
+            str(png_out),
+        ]
+    )
+    assert rc == 0
+    captured = capsys.readouterr().out
+    assert "Formative #1" in captured
+    assert "Formative #2" in captured
+    assert png_out.exists()
+
+
+def test_llamacpp_guardrails_and_custom_roots(tmp_path: Path):
+    hallucinated_payload = {
+        "clauses": [
+            {
+                "root_concept": "hunger",
+                "function": "STA",
+                "essence": "RPV",
+                "intensity": "EXTREME",
+                "evidentiality": "EXPERIENTIAL",
+                "mood": "FAC",
+                "case": "THM",
+            },
+            {
+                "root_concept": "eat",
+                "function": "DYN",
+                "essence": "RPV",
+                "polarity": "NEGATIVE",
+                "temporal_context": "PAST",
+                "evidentiality": "HEARSAY",
+                "mood": "SUB",
+                "case": "EFF",
+            },
+        ]
+    }
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = json.dumps(
+        {"choices": [{"message": {"content": json.dumps(hallucinated_payload)}}]}
+    ).encode("utf-8")
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with patch("ithkuil_translator.parser.urllib.request.urlopen", return_value=mock_resp):
+        parser = LlamaCppSemanticParser(base_url="http://127.0.0.1:8080")
+        plan = parser.parse_plan("I am extremely hungry because I didn't eat yesterday")
+
+    assert plan.clauses[0].essence == Essence.NRM
+    assert plan.clauses[1].evidentiality == Evidentiality.EXPERIENTIAL
+    assert plan.clauses[1].mood == Mood.FAC
+    assert plan.clauses[0].referent == "1m"
+
+    custom_json = tmp_path / "extra_roots.json"
+    custom_json.write_text(json.dumps([{"cr": "žk", "meaning": "telescope"}]), encoding="utf-8")
+    assert load_roots_json(custom_json) == 1
+    assert not lookup_root("telescope").is_neologism
+
+
+def test_gemini_parser_with_mock_http():
+    good_payload = {
+        "clauses": [
+            {
+                "root_concept": "drop",
+                "function": "DYN",
+                "temporal_context": "PAST",
+                "agency_intent": "ACCIDENTAL",
+                "evidentiality": "INFERENCE",
+                "mood": "DUB",
+                "emotion_valence": "REGRET",
+                "case": "ACT",
+            },
+            {
+                "root_concept": "break",
+                "function": "DYN",
+                "temporal_context": "PAST",
+                "case": "THM",
+            },
+        ]
+    }
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = json.dumps(
+        {"choices": [{"message": {"content": json.dumps(good_payload)}}]}
+    ).encode("utf-8")
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with patch("ithkuil_translator.parser.urllib.request.urlopen", return_value=mock_resp):
+        parser = GeminiSemanticParser(model="gemini-3.5-flash-lite", api_key="test-key")
+        plan = parser.parse_plan("Apparently Budi accidentally dropped the glass until it broke.")
+
+    assert len(plan.clauses) == 2
+    assert plan.clauses[0].root_concept == "drop"
+    assert plan.clauses[0].agency_intent == AgencyIntent.ACCIDENTAL
+    assert plan.clauses[1].root_concept == "break"
+
+
+def test_official_number_roots_one_to_ten():
+    parser = OfflineHeuristicParser()
+    compiler = MorphologicalCompiler()
+    plan = parser.parse_plan("1 2 3 4 5 6 7 8 9 10")
+    assert len(plan.clauses) == 10
+    compiled = compiler.compile_plan(plan)
+    assert all(not c.root_entry.is_neologism for c in compiled)
+    assert [c.root_entry.cr for c in compiled] == [
+        "ll", "ks", "z", "pš", "st", "cp", "ns", "čk", "lẓ", "j"
+    ]
+
+
+def test_past_guardrail_aspect_cases_affixes_and_phonotactics():
+    # #1: LLM marks "dropped" as PRESENT despite "last night"
+    payload = {
+        "clauses": [
+            {
+                "root_concept": "drop",
+                "function": "DYN",
+                "temporal_context": "PRESENT",
+                "agency_intent": "ACCIDENTAL",
+                "case": "ERG",
+                "source_token": "last night Budi accidentally dropped my glass",
+            },
+            {
+                "root_concept": "caution",
+                "function": "DYN",
+                "temporal_context": "PRESENT",
+                "case": "INS",
+                "extra_affixes": ["FRQ"],
+                "source_token": "I had warned him repeatedly",
+            },
+        ]
+    }
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = json.dumps(
+        {"choices": [{"message": {"content": json.dumps(payload)}}]}
+    ).encode("utf-8")
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with patch("ithkuil_translator.parser.urllib.request.urlopen", return_value=mock_resp):
+        parser = GeminiSemanticParser(model="gemini-3.5-flash-lite", api_key="test-key")
+        plan = parser.parse_plan("Last night Budi accidentally dropped my glass, even though I had warned him repeatedly.")
+
+    assert plan.clauses[0].temporal_context == "PAST"
+    assert plan.clauses[1].temporal_context == "PAST"
+    assert plan.clauses[1].aspect == Aspect.HAB
+
+    # #2 & #3: Compiler emits Vn=u (HAB), extra_affix arp (FRQ), h elision, and INS=ä
+    assert lookup_affix("FRQ") == ("rp", "FRQ:rp")
+    compiler = MorphologicalCompiler()
+    compiled = compiler.compile_plan(plan)
+    assert compiled[0].slots["Slot VIII (VnCn - Aspect/Mood)"].startswith("∅")
+    assert "uh" in compiled[1].word  # HAB Vn=u + FAC h
+    assert "arp" in compiled[1].word  # FRQ affix from affixes.json
+
+    # Test CNT aspect (Vn=o) + extra_affixes with explicit degree (TME:D7 -> okm)
+    cnt_spec = Formative(
+        root_concept="study",
+        aspect=Aspect.CNT,
+        temporal_context="PAST",
+        extra_affixes=["TME:D7"],
+        case=Case.ACT,
+    )
+    cnt_compiled = compiler.compile_formative(cnt_spec)
+    assert "okm" in cnt_compiled.word
+    assert "oh" in cnt_compiled.word
+
+
+def test_referent_no_cross_sentence_leakage():
+    """Pronouns from another sentence must not leak into an unrelated clause."""
+    parser = OfflineHeuristicParser()
+    plan = parser.parse_plan("The rain was tapping the window. Are you still listening?")
+    rain_clause = plan.clauses[0]
+    assert rain_clause.referent != "2m", (
+        f"Pronoun leakage: referent={rain_clause.referent!r}"
+    )
+
+
+def test_irregular_past_found_temporal():
+    """'found' must trigger temporal_context=PAST instead of PRESENT."""
+    from ithkuil_translator.parser import _normalize_plan_semantics
+
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="find",
+                temporal_context="PRESENT",
+                case=Case.ACT,
+                source_token="Clara finally found the signal",
+            )
+        ]
+    )
+    result = _normalize_plan_semantics(plan, "Clara finally found the signal")
+    assert result.clauses[0].temporal_context == "PAST"
+
+
+def test_listen_alias_resolves_to_official_root():
+    """'listen' must resolve via alias to 'hear' (official root Cr=kţ)."""
+    entry = lookup_root("listen")
+    assert not entry.is_neologism
+    assert entry.cr == "k\u0163", f"Expected Cr 'kţ' for 'listen', got: {entry.cr!r}"
+
+
+def test_tap_alias_resolves_to_official_root():
+    """'tap' must resolve via alias to 'strike' (official root)."""
+    entry = lookup_root("tap")
+    assert not entry.is_neologism
+
+
+def test_per_sentence_split_story_mode():
+    """Multi-sentence story (>=3 sentences) must yield >= 4 formatives including bold markdown."""
+    from ithkuil_translator.cli import _split_sentences, _parse_with_sentence_split
+
+    story = (
+        "The rain was tapping the window. "
+        "Clara found the signal. "
+        "It was a question: **Are you still listening?** "
+        "She listened carefully to the chime."
+    )
+    sentences = _split_sentences(story)
+    assert len(sentences) == 4, f"Expected 4 sentences, got: {sentences}"
+
+    parser = OfflineHeuristicParser()
+    plan = _parse_with_sentence_split(parser, story)
+    assert len(plan.clauses) >= 4, (
+        f"Expected >= 4 clauses for 4-sentence story, got: {len(plan.clauses)}"
+    )
+
+
+def test_wasnt_and_homonym_and_participial_guardrails():
+    """Guardrails handle wasn't -> PAST, VERB homonyms (watch/type), and participial sub-clauses."""
+    from ithkuil_translator.parser import _normalize_plan_semantics
+
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="caution",
+                part_of_speech=PartOfSpeech.NOUN,
+                temporal_context="PRESENT",
+                polarity="NEGATIVE",
+                case=Case.THM,
+                source_token="It wasn't a warning",
+            ),
+            Formative(
+                root_concept="watch",
+                part_of_speech=PartOfSpeech.VERB,
+                temporal_context="PRESENT",
+                case=Case.ACT,
+                source_token="isolating and watching the matrix",
+            ),
+            Formative(
+                root_concept="type",
+                part_of_speech=PartOfSpeech.VERB,
+                temporal_context="PAST",
+                case=Case.ACT,
+                referent="1m",  # hallucinated 1m when no "I/me" exists in sentence
+                source_token="began typing a reply",
+            ),
+        ]
+    )
+    full = "It wasn't a warning. She adjusted the filter, isolating and watching the matrix, and began typing a reply."
+    norm = _normalize_plan_semantics(plan, full)
+    assert norm.clauses[0].temporal_context == "PAST"
+    assert norm.clauses[1].temporal_context == "PAST"
+    assert norm.clauses[1].root_concept == "observe"
+    assert norm.clauses[2].root_concept == "write"
+    assert norm.clauses[2].referent != "1m"
+
+    # LLM aspect='CPT' must promote to version='CPT' and not crash validation
+    from ithkuil_translator.parser import _coerce_plan_payload
+
+    coerced = _coerce_plan_payload(
+        {"clauses": [{"root_concept": "find", "aspect": "CPT", "source_token": "found it"}]},
+        "found it",
+    )
+    assert coerced.clauses[0].version == Version.CPT
+    assert coerced.clauses[0].aspect == Aspect.NONE
+    assert lookup_root("move").is_neologism is False
+    assert lookup_root("leave").is_neologism is False
+    assert lookup_root("repeat").is_neologism is False
+
+
+def test_extra_affixes_string_coercion_and_alnum_sequence():
+    """Empty/CSV extra_affixes must coerce cleanly, and 1..100 + a..z must compile via fast-path + TNX."""
+    from ithkuil_translator.parser import _coerce_plan_payload
+
+    coerced = _coerce_plan_payload(
+        {"clauses": [{"root_concept": "eat", "extra_affixes": "", "source_token": "eat"}]},
+        "eat",
+    )
+    assert coerced.clauses[0].extra_affixes == []
+
+    coerced_csv = _coerce_plan_payload(
+        {"clauses": [{"root_concept": "eat", "extra_affixes": "FRQ:D3, TME:D7", "source_token": "eat"}]},
+        "eat",
+    )
+    assert coerced_csv.clauses[0].extra_affixes == ["FRQ:D3", "TME:D7"]
+
+    tokens = [str(i) for i in range(1, 101)] + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+    seq_text = " ".join(tokens)
+    parser = LlamaCppSemanticParser(base_url="http://127.0.0.1:9999")  # fast-path never calls server
+    plan = parser.parse_plan(seq_text)
+    assert len(plan.clauses) == 126
+    compiler = MorphologicalCompiler()
+    compiled = compiler.compile_plan(plan)
+    # 1..100 must all use official roots (0 neologisms for numbers; TNX for 11..99)
+    assert all(not c.root_entry.is_neologism for c in compiled[:100])
+    assert "ars" in compiled[10].word   # 11 = 1 + TNX:D1 (ars)
+    assert "urs" in compiled[98].word   # 99 = 9 + TNX:D9 (urs)
+    assert compiled[99].root_entry.cr == "gz"  # 100 = gz

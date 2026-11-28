@@ -1,0 +1,233 @@
+"""Root lexicon (Slot III Cr) and official affix lookup for New Ithkuil (Ithkuil IV)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class RootEntry:
+    cr: str
+    gloss_en: str
+    gloss_id: str
+    is_neologism: bool = False
+
+
+_DEFAULT_ROOTS_PATH = Path(__file__).parent / "data" / "roots.json"
+_DEFAULT_AFFIXES_PATH = Path(__file__).parent / "data" / "affixes.json"
+
+ROOT_LEXICON: dict[str, RootEntry] = {}
+CONCEPT_ALIASES: dict[str, str] = {}
+AFFIX_BY_CODE: dict[str, dict] = {}
+AFFIX_BY_ABBR: dict[str, dict] = {}
+
+
+def load_roots_json(path: str | Path) -> int:
+    """Load root entries from an external JSON file (project format or community Ithkuil IV JSON).
+
+    Supports:
+    1. Project format: `{"roots": {"break": {"cr": "pţ", ...}}, "aliases": {...}}`
+    2. Community lexicon list format (list of dicts with `cr`/`root` and `ref`/`meaning`/`gloss`).
+    """
+    file_path = Path(path)
+    if not file_path.exists():
+        raise FileNotFoundError(f"Root lexicon file not found: {file_path}")
+
+    raw = json.loads(file_path.read_text(encoding="utf-8"))
+    added = 0
+
+    if isinstance(raw, dict) and "roots" in raw:
+        for concept, entry in raw["roots"].items():
+            key = concept.strip().lower()
+            ROOT_LEXICON[key] = RootEntry(
+                cr=entry["cr"],
+                gloss_en=entry.get("gloss_en", key),
+                gloss_id=entry.get("gloss_id", key),
+                is_neologism=False,
+            )
+            added += 1
+        for alias, target in raw.get("aliases", {}).items():
+            CONCEPT_ALIASES[alias.strip().lower()] = target.strip().lower()
+    elif isinstance(raw, list):
+        for item in raw:
+            cr = item.get("cr") or item.get("root")
+            meaning = item.get("meaning") or item.get("gloss") or item.get("ref") or ""
+            if not cr or not meaning:
+                continue
+            key = meaning.split("/")[0].split(",")[0].strip().lower()
+            if key:
+                ROOT_LEXICON[key] = RootEntry(cr=cr, gloss_en=meaning, gloss_id=meaning)
+                added += 1
+
+    return added
+
+
+def _init_lexicon() -> None:
+    if _DEFAULT_ROOTS_PATH.exists():
+        load_roots_json(_DEFAULT_ROOTS_PATH)
+    if _DEFAULT_AFFIXES_PATH.exists():
+        raw_aff = json.loads(_DEFAULT_AFFIXES_PATH.read_text(encoding="utf-8"))
+        for item in raw_aff:
+            cs = (item.get("cs") or "").strip().lower()
+            abbr = (item.get("abbr") or "").strip().upper()
+            if cs:
+                AFFIX_BY_CODE[cs] = item
+            if abbr:
+                AFFIX_BY_ABBR[abbr] = item
+    env_path = os.environ.get("ITHKUIL_ROOTS_JSON")
+    if env_path and Path(env_path).exists():
+        load_roots_json(env_path)
+
+
+def lookup_affix(code_or_abbr: str) -> tuple[str, str] | None:
+    """Look up an official affix (Cs, label) from the 422 affixes in affixes.json by abbr or cs."""
+    raw = code_or_abbr.strip()
+    if not raw:
+        return None
+    item = AFFIX_BY_ABBR.get(raw.upper()) or AFFIX_BY_CODE.get(raw.lower())
+    if not item:
+        return None
+    return item["cs"].lower(), f"{item.get('abbr', raw.upper())}:{item['cs'].lower()}"
+
+
+_init_lexicon()
+
+_FALLBACK_CONSONANTS = ["p", "t", "k", "b", "d", "g", "f", "s", "š", "ţ", "l", "r", "m", "n", "v", "z"]
+
+
+_IRREGULAR_LEMMAS: dict[str, str] = {
+    "hungry": "hunger",
+    "thirsty": "thirst",
+    "broke": "break",
+    "broken": "break",
+    "shattered": "break",
+    "fell": "drop",
+    "fallen": "drop",
+    "dropped": "drop",
+    "ate": "eat",
+    "eaten": "eat",
+    "drank": "drink",
+    "drunk": "drink",
+    "slept": "sleep",
+    "spoke": "speak",
+    "spoken": "speak",
+    "saw": "see",
+    "seen": "see",
+    "heard": "hear",
+    "thought": "think",
+    "knew": "know",
+    "known": "know",
+    "understood": "understand",
+    "realized": "understand",
+    "realize": "understand",
+    "forgot": "forget",
+    "forgotten": "forget",
+    "gave": "give",
+    "given": "give",
+    "took": "take",
+    "taken": "take",
+    "bought": "buy",
+    "sold": "sell",
+    "made": "make",
+    "wrote": "write",
+    "written": "write",
+    "went": "go",
+    "gone": "go",
+    "came": "come",
+    "ran": "run",
+    "saved": "rescue",
+    "rescued": "rescue",
+    "warned": "caution",
+    "reminded": "caution",
+    "rejected": "reject",
+    "refused": "reject",
+    "regretted": "regret",
+    "carefully": "caution",
+    "careful": "caution",
+    "accidentally": "mistake",
+    "accidental": "mistake",
+    # Story-mode irregular pasts
+    "found": "find",
+    "began": "begin",
+    "begun": "begin",
+    "left": "leave",
+    "kept": "keep",
+    "said": "say",
+    "built": "build",
+    "stood": "stand",
+    "leaned": "lean",
+    "slept": "sleep",
+    "tapping": "tap",
+    "listening": "listen",
+    "transmitting": "speak",
+    "broadcast": "speak",
+    "broadcasting": "speak",
+    "transmitted": "speak",
+    "emerged": "emerge",
+    "revealed": "reveal",
+    "routed": "route",
+    "assembled": "assemble",
+    "trembling": "tremble",
+    "slated": "schedule",
+    "aimed": "aim",
+    "focused": "focus",
+    "isolated": "isolate",
+    "sharpened": "sharpen",
+    "typing": "write",
+    "typed": "write",
+    "watched": "observe",
+    "watching": "observe",
+}
+
+
+def _candidate_lemmas(key: str) -> list[str]:
+    candidates = [key]
+    if key in _IRREGULAR_LEMMAS:
+        candidates.append(_IRREGULAR_LEMMAS[key])
+    if key.endswith("ies") and len(key) > 4:
+        candidates.append(key[:-3] + "y")
+    if key.endswith("ied") and len(key) > 4:
+        candidates.append(key[:-3] + "y")
+    if key.endswith("ing") and len(key) > 5:
+        base = key[:-3]
+        candidates.extend([base, base + "e"])
+        if len(base) >= 2 and base[-1] == base[-2]:
+            candidates.append(base[:-1])
+    if key.endswith("ed") and len(key) > 4:
+        base = key[:-2]
+        candidates.extend([base, base + "e"])
+        if len(base) >= 2 and base[-1] == base[-2]:
+            candidates.append(base[:-1])
+    if key.endswith("es") and len(key) > 4:
+        candidates.append(key[:-2])
+    if key.endswith("s") and len(key) > 3:
+        candidates.append(key[:-1])
+    return candidates
+
+
+def lookup_root(concept: str) -> RootEntry:
+    """Look up a root consonant (Cr) in the lexicon; generate deterministic neologism if missing."""
+    key = concept.strip().lower()
+    for cand in _candidate_lemmas(key):
+        if cand in ROOT_LEXICON:
+            return ROOT_LEXICON[cand]
+        if cand in CONCEPT_ALIASES:
+            target = CONCEPT_ALIASES[cand]
+            if target in ROOT_LEXICON:
+                return ROOT_LEXICON[target]
+
+    digest = hashlib.sha256(key.encode("utf-8")).digest()
+    c1 = _FALLBACK_CONSONANTS[digest[0] % len(_FALLBACK_CONSONANTS)]
+    c2 = _FALLBACK_CONSONANTS[digest[1] % len(_FALLBACK_CONSONANTS)]
+    if c1 == c2:
+        c2 = _FALLBACK_CONSONANTS[(digest[1] + 3) % len(_FALLBACK_CONSONANTS)]
+    return RootEntry(
+        cr=f"{c1}{c2}",
+        gloss_en=key,
+        gloss_id=key,
+        is_neologism=True,
+    )
