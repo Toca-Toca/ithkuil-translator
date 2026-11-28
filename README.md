@@ -50,6 +50,26 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
+## Docker
+
+For a pinned Python 3.13 environment with preinstalled dependencies and DejaVu Unicode fonts for PNG rendering:
+
+```bash
+# Build image
+docker build -t ithkuil-translator .
+
+# Offline mode (writes out.png into your current directory)
+docker run --rm -v "${PWD}:/work" ithkuil-translator \
+  "I am extremely hungry because I didn't eat yesterday" --offline --svg out.png
+
+# Cloud Gemini mode
+docker run --rm -e GEMINI_API_KEY -v "${PWD}:/work" ithkuil-translator \
+  "I studied late into the night yesterday." --gemini --svg out.png
+
+# Or via Docker Compose
+docker compose run --rm ithkuil "1 2 3 4 5 6 7 8 9 10" --offline --svg numbers.png
+```
+
 ## Configuration
 
 Set optional environment variables (or place them in a local `.env` file):

@@ -1,0 +1,14 @@
+.git/
+.venv/
+venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+.env.*
+models/
+data_raw/
+examples/
+*.png
+*.svg

@@ -248,6 +248,18 @@ def render_sentence_svg(
 """
 
 
+def _load_font(candidates: tuple[str, ...], size: int):
+    """Load the first available TrueType font from candidates, falling back to Pillow default."""
+    from PIL import ImageFont
+
+    for name in candidates:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
 def render_sentence_png(
     compiled_list: list[CompiledFormative],
     out_path: str | Path,
@@ -255,7 +267,7 @@ def render_sentence_png(
     max_per_row: int = 8,
 ) -> Path:
     """Render a list of CompiledFormatives into a high-DPI PNG grid (default 8 per row)."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
 
     if not compiled_list:
         raise ValueError("compiled_list must not be empty")
@@ -270,12 +282,23 @@ def render_sentence_png(
     img = Image.new("RGB", (width * scale, height * scale), "#ffffff")
     draw = ImageDraw.Draw(img)
 
-    try:
-        font_hdr = ImageFont.truetype("arial.ttf", 12 * scale)
-        font_word = ImageFont.truetype("arialbd.ttf", 13 * scale)
-        font_sub = ImageFont.truetype("arial.ttf", 10 * scale)
-    except OSError:
-        font_hdr = font_word = font_sub = ImageFont.load_default()
+    regular_fonts = (
+        "arial.ttf",
+        "DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    )
+    bold_fonts = (
+        "arialbd.ttf",
+        "DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    )
+    font_hdr = _load_font(regular_fonts, 12 * scale)
+    font_word = _load_font(bold_fonts, 13 * scale)
+    font_sub = _load_font(regular_fonts, 10 * scale)
 
     def s(v: float) -> float:
         return v * scale
