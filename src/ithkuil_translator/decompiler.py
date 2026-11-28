@@ -109,6 +109,11 @@ Rules:
 
 def _lookup_root_by_cr(cr: str) -> RootEntry:
     """Resolve an official Cr consonant cluster back to its primary RootEntry."""
+    if cr == "č":
+        if "equivalence" in ROOT_LEXICON:
+            return ROOT_LEXICON["equivalence"]
+        if "ie" in ROOT_LEXICON:
+            return ROOT_LEXICON["ie"]
     for entry in ROOT_LEXICON.values():
         if entry.cr == cr:
             return entry
@@ -336,6 +341,7 @@ _STATIVE_ADJ_EN = {
 
 def _clean_root_label(root_entry: RootEntry) -> str:
     base = root_entry.gloss_en.split("/")[0].strip()
+    base = re.sub(r"\(.*?\)", "", base).strip()
     base = re.sub(r"^\d+\.\s*", "", base).lower()
     if base.startswith("degree of "):
         parts = [p.strip() for p in root_entry.gloss_en.lower().replace("degree of ", "").split("/")]
@@ -485,6 +491,17 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
                 core_en = f"{subj_display}{adv_str} {deg}{v_form}"
             if obj:
                 core_en = f"{core_en} {obj}"
+        elif spec.part_of_speech == PartOfSpeech.NOUN and not spec.referent:
+            noun_word = base
+            if spec.case == Case.POS:
+                return f"of {noun_word}", True
+            if spec.case == Case.COM:
+                return f"with {noun_word}", True
+            if spec.case == Case.INS:
+                return f"using {noun_word}", True
+            if spec.case == Case.LOC:
+                return f"at {noun_word}", True
+            return noun_word, False
         else:
             pred = _STATIVE_ADJ_EN.get(base, base)
             if pred == "adequacy":
@@ -498,6 +515,9 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             else:
                 core_en = f"{subj_display} {be}{neg_tok}{adv_str} {deg}{pred}"
     else:
+        if base in ("equivalence", "be", "identification") or root_entry.cr == "č":
+            core_en = "is not" if is_neg else "is"
+            return core_en, False
         verb = "greet" if base == "salutation" else base
         adv_str = (" ".join(advs) + " ") if advs else ""
         if is_irg:
@@ -579,12 +599,19 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
             out_parts.append(clause[0].upper() + clause[1:])
         elif is_sub:
             prev = out_parts[-1].rstrip(".!?")
-            out_parts[-1] = f"{prev}, {clause}"
+            sep = " " if clause.startswith(("of ", "with ", "at ", "using ", "in ")) else ", "
+            out_parts[-1] = f"{prev}{sep}{clause}"
+        elif clause in ("is", "is not", "equals", "does not equal") or out_parts[-1].lower().endswith(("is", "is not", "equals", "does not equal")):
+            prev = out_parts[-1].rstrip(".!?")
+            out_parts[-1] = f"{prev} {clause}"
         else:
             prev = out_parts[-1]
-            if not prev.endswith((".", "!", "?")):
-                out_parts[-1] = f"{prev}."
-            out_parts.append(clause[0].upper() + clause[1:])
+            if prev.lower().endswith(("is", "is not", "equals", "does not equal")):
+                out_parts[-1] = f"{prev} {clause}"
+            else:
+                if not prev.endswith((".", "!", "?")):
+                    out_parts[-1] = f"{prev}."
+                out_parts.append(clause[0].upper() + clause[1:])
 
     if out_parts and not out_parts[-1].endswith((".", "!", "?")):
         out_parts[-1] += "."

@@ -11,7 +11,7 @@
       "gloss_id": "jatuh / menjatuhkan"
     },
     "run": {
-      "cr": "č",
+      "cr": "čw",
       "gloss_en": "run / sprint",
       "gloss_id": "lari / berlari"
     },
@@ -407,7 +407,7 @@
     },
     "demonstration": {
       "cr": "mţt",
-      "gloss_en": "demonstration / proof",
+      "gloss_en": "evidence / proof / demonstration",
       "gloss_id": "demonstration / proof"
     },
     "subject": {
@@ -977,7 +977,7 @@
     },
     "negation": {
       "cr": "r",
-      "gloss_en": "negation / denial / absence",
+      "gloss_en": "absence / negation / denial",
       "gloss_id": "negation / denial / absence"
     },
     "element": {
@@ -24714,6 +24714,11 @@
       "gloss_en": "right",
       "gloss_id": "right",
       "is_neologism": true
+    },
+    "equivalence": {
+      "cr": "č",
+      "gloss_en": "equivalence / be",
+      "gloss_id": "kesetaraan / adalah"
     }
   },
   "aliases": {
@@ -26485,6 +26490,10 @@
     "fascinating": "fascination",
     "fascinated": "fascination",
     "project": "make",
-    "today": "day"
+    "today": "day",
+    "evidence": "demonstration",
+    "be": "equivalence",
+    "is": "equivalence",
+    "are": "equivalence"
   }
 }

@@ -28,5 +28,25 @@
     "cr": "pb",
     "gloss_en": "create",
     "gloss_id": "create"
+  },
+  "evidence": {
+    "cr": "ts",
+    "gloss_en": "evidence",
+    "gloss_id": "evidence"
+  },
+  "exist": {
+    "cr": "tš",
+    "gloss_en": "exist",
+    "gloss_id": "exist"
+  },
+  "lack": {
+    "cr": "dt",
+    "gloss_en": "lack",
+    "gloss_id": "lack"
+  },
+  "be": {
+    "cr": "fv",
+    "gloss_en": "be",
+    "gloss_id": "be"
   }
 }

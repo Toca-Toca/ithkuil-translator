@@ -102,6 +102,16 @@ STRICT RULES:
    - PROPER NOUNS: Whenever a clause contains a person's name, nickname, or place name (e.g. "Yanto", "Tacco", "Clara", "Budi"), preserve it in "proper_noun" and set "proper_noun_case" (use THM for named/called objects like "Yanto"/"Tacco", ACT/ERG for acting agents, LOC for places).
    - Prefer unambiguous base words: use 'observe'/'see' instead of 'watch' (when watching), 'write' instead of 'type' (when typing text), 'aim'/'channel' instead of 'target' (verb), 'name' instead of 'call' (naming someone).
    - Do NOT create separate clauses for individual adjectives, prepositions, or bare time durations like "For six years" (instead, attach duration affixes like 'TME:D7' or 'TD1:D7' to the main verb's `extra_affixes`).
+5. RELATIONAL NOUN PHRASES & PHILOSOPHICAL RELATIONS ("X of Y", e.g. "absence of evidence", "evidence of absence"):
+   - When a statement relates noun phrases (e.g. "The absence of evidence is not evidence of absence"):
+     DO NOT collapse "absence of evidence" into a single verb or lose either noun!
+     Represent BOTH nouns explicitly:
+     - Formative 1: Head noun "absence" (part_of_speech="NOUN", function="STA", case="THM", root_concept="absence")
+     - Formative 2: Relational noun "evidence" (part_of_speech="NOUN", function="STA", case="POS" [Possessive 'of'], root_concept="evidence")
+     - Formative 3: Copula "is not" -> root_concept="equivalence", part_of_speech="VERB", function="DYN", polarity="NEGATIVE", case="THM"
+     - Formative 4: Head noun "evidence" (part_of_speech="NOUN", function="STA", case="THM", root_concept="evidence")
+     - Formative 5: Relational noun "absence" (part_of_speech="NOUN", function="STA", case="POS", root_concept="absence")
+   - For standalone nouns without personal pronouns: set part_of_speech="NOUN", function="STA", case="THM" (or case="POS" for "of X", "COM" for "with X").
    - Output ONLY valid JSON matching the schema. No extra text."""
 
 SYSTEM_PROMPT_SINGLE = SYSTEM_PROMPT_PLAN

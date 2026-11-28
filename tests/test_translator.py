@@ -796,3 +796,31 @@ def test_dual_referential_transitive_clauses():
     assert "I accidentally broke it" in dec_broke.natural_english
 
 
+def test_relational_noun_phrases_and_copula():
+    """Relational noun phrases (X of Y) and copular equivalence (be / is not) round-trip accurately."""
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.lexicon import lookup_root
+
+    root_evidence = lookup_root("evidence")
+    assert root_evidence.cr == "mţt"
+
+    root_absence = lookup_root("absence")
+    assert root_absence.cr == "r"
+
+    root_equiv = lookup_root("equivalence")
+    assert root_equiv.cr == "č"
+
+    # "The absence of evidence is not evidence of absence."
+    # Ithkuil: arala amţtalai ačulörá amţtala aralai
+    phrase = "arala amţtalai ačulörá amţtala aralai"
+    dec = decompile_sentence(phrase)
+    assert len(dec.formatives) == 5
+    assert dec.formatives[0].spec.case == Case.THM
+    assert dec.formatives[1].spec.case == Case.POS
+    assert str(dec.formatives[2].spec.polarity) in ("NEGATIVE", "Polarity.NEGATIVE")
+    assert dec.formatives[3].spec.case == Case.THM
+    assert dec.formatives[4].spec.case == Case.POS
+    assert "Absence of evidence is not evidence of absence" in dec.natural_english
+
+
+
