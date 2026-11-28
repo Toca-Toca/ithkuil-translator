@@ -73,20 +73,102 @@ class EmotionValence(str, Enum):
 
 
 class Case(str, Enum):
+    # Group 1: Transrelative Cases (Sec. 4.2)
     THM = "THM"  # Thematic (Content)
     INS = "INS"  # Instrumental (Tool/Means)
-    ABS = "ABS"  # Absolutive (Patient)
+    ABS = "ABS"  # Absolutive (Patient/Target)
     AFF = "AFF"  # Affective (Experiencer)
+    STM = "STM"  # Stimulative (Stimulus)
     EFF = "EFF"  # Effectuative (Enabler/Cause)
     ERG = "ERG"  # Ergative (Agent/Force)
-    ACT = "ACT"  # Actant (alias for ERG)
     DAT = "DAT"  # Dative (Recipient)
+    IND = "IND"  # Inducive (Agent+Patient)
+    ACT = "ACT"  # Actant (Backward-compatible alias for ERG)
+
+    # Group 2: Appositive Cases (Sec. 4.3)
     POS = "POS"  # Possessive (Alienable possession)
-    PRP = "PRP"  # Proprietive (Permanent ownership)
-    COM = "COM"  # Comitative (Accompaniment)
-    LOC = "LOC"  # Locative (Location)
+    PRP = "PRP"  # Proprietive (Owner/Possessor)
+    GEN = "GEN"  # Genitive (Inalienable possession)
+    ATT = "ATT"  # Attributive (Attribute/Characteristic)
+    PDC = "PDC"  # Productive (Creator/Author)
+    ITP = "ITP"  # Interpretative (Subjective viewpoint)
+    OGN = "OGN"  # Originative (Source/Origin)
+    IDP = "IDP"  # Interdependent (Mutual coordination)
+    PAR = "PAR"  # Partitive (Quantitative part/whole)
+
+    # Group 3: Associative Cases (Sec. 4.4)
+    APL = "APL"  # Applicative (Purpose/Use of)
+    PUR = "PUR"  # Purposive (Intended for / in order to)
+    TRA = "TRA"  # Transmissive (Passed on to)
+    DFR = "DFR"  # Deferential (In deference to / on behalf of)
+    CRS = "CRS"  # Contrastive (Rather than / instead of)
+    TSP = "TSP"  # Transpositive (In exchange for)
+    CMM = "CMM"  # Commutative (In place of)
+    CMP = "CMP"  # Comparative (Compared to / more...than)
+    CSD = "CSD"  # Considerative (According to / in view of)
+
+    # Group 4: Adverbial Cases (Sec. 4.5)
+    FUN = "FUN"  # Functive (Manner / -ly)
+    TFM = "TFM"  # Transformative (Outcome / turning into)
+    CLA = "CLA"  # Classificative (Sorted/classified as)
+    RSL = "RSL"  # Resultative (As a result of)
+    CSM = "CSM"  # Consumptive (Consuming / using up)
+    CON = "CON"  # Concessive (Although / despite)
+    AVR = "AVR"  # Aversive (For fear of / lest)
+    CVS = "CVS"  # Conversive (Unless / except for)
+    SIT = "SIT"  # Situative (In the context/situation of)
+
+    # Group 5: Relational Cases (Sec. 4.6)
+    PRN = "PRN"  # Pertinential (Concerning / regarding / about)
+    DSP = "DSP"  # Descriptive (Characterized by / adjectival clause)
+    COR = "COR"  # Correlative (Correlated with)
+    CPS = "CPS"  # Compositive (Composed/made of)
+    COM = "COM"  # Comitative (Accompanying / together with)
+    UTL = "UTL"  # Utilitative (In the process of using)
+    PRD = "PRD"  # Predicative (Based/predicated upon)
+    RLT = "RLT"  # Relative (Constituting a relative clause: who/which)
+
+    # Group 6: Affinitive Cases (Sec. 4.7)
+    ATV = "ATV"  # Official Activative (Sec. 4.7.1: modal experiencer want/can/need)
+    ASI = "ASI"  # Assimilative (Like / as if / resembling)
+    ESS = "ESS"  # Essive (In the capacity/role of)
+    TRM = "TRM"  # Terminative (Goal / endpoint / until)
+    SEL = "SEL"  # Selective (Every recurring interval)
+    CFM = "CFM"  # Conformative (Pursuant to / according to)
+    DEP = "DEP"  # Dependent (Depending on / if)
+    VOC = "VOC"  # Vocative (Direct address)
+
+    # Group 7: Spatial Cases (Sec. 4.8)
+    LOC = "LOC"  # Locative (Location: at/in/on)
+    ATD = "ATD"  # Attendant (In the presence of)
+    ALL = "ALL"  # Allative (Toward / to)
+    ABL = "ABL"  # Ablative (Away from / out of)
+    ORI = "ORI"  # Orientative (Facing / oriented toward)
+    IRL = "IRL"  # Interrelative (Relative spatial position)
+    INV = "INV"  # Intrative (Between / among)
+    NAV = "NAV"  # Navigative (Along / via / trajectory)
+
+    # Group 8: Temporal Cases (Sec. 4.9)
+    CNR = "CNR"  # Concursive (While / during / at the time of)
+    ASS = "ASS"  # Assessive (Per / at intervals of)
+    PER = "PER"  # Periodic (During the period of)
+    PRO = "PRO"  # Prolapsive (For the duration of)
+    PCV = "PCV"  # Precursive (Before)
+    PCR = "PCR"  # Postcursive (After)
+    ELP = "ELP"  # Elapsive (Ago / time elapsed)
+    PLM = "PLM"  # Prolimitive (By / before deadline)
+
+    # Legacy alias retained for backward compatibility
     RSN = "RSN"  # Reason (Motive/Trigger)
-    CON = "CON"  # Concessive (Although/Despite)
+
+
+class CaseScope(str, Enum):
+    CCN = "CCN"  # Natural (default, h elided if Vn empty)
+    CCA = "CCA"  # Antecedent head (hl)
+    CCS = "CCS"  # Subaltern (hr)
+    CCQ = "CCQ"  # Qualifier (hm)
+    CCP = "CCP"  # Precedent (hn)
+    CCV = "CCV"  # Successive (hň)
 
 
 class Aspect(str, Enum):
@@ -103,7 +185,7 @@ class Aspect(str, Enum):
 IntensityLevel = Literal["LOW", "NORMAL", "HIGH", "EXTREME"]
 PolarityType = Literal["POSITIVE", "NEGATIVE"]
 TemporalContextType = Literal["PAST", "PRESENT", "FUTURE", "TIMELESS"]
-ReferentType = Literal["1m", "2m", "3ma", "3mi", "1p", "2p", "3pa"]
+ReferentType = Literal["1m", "2m", "3ma", "3mi", "1p", "2p", "3pa", "3ob", "3rdp", "3pi", "3mx"]
 
 
 class Formative(BaseModel):
@@ -156,7 +238,15 @@ class Formative(BaseModel):
     )
     proper_noun_case: Case = Field(
         default=Case.THM,
-        description="Case Vc for the Carrier Adjunct (e.g. THM='a', ACT='o', DAT='ü', LOC='ia')",
+        description="Case Vc for the Carrier Adjunct (e.g. THM='a', ACT='o', DAT='ü', LOC='i\\'a')",
+    )
+    is_framed: bool = Field(
+        default=False,
+        description="True if verbal formative is subordinated inside a Case-Frame (antepenultimate stress + Vc)",
+    )
+    case_scope: CaseScope = Field(
+        default=CaseScope.CCN,
+        description="Slot VIII Case-Scope (CCN/CCA/CCS/CCQ/CCP/CCV) for framed verbs or nouns",
     )
     stem: int = Field(default=1, ge=1, le=3, description="Root stem (1, 2, or 3)")
     source_token: Optional[str] = Field(
@@ -224,6 +314,49 @@ class Formative(BaseModel):
             valid = {c.value for c in Case}
             if v_upper in valid:
                 return v_upper
+        return v
+
+    @field_validator("case_scope", mode="before")
+    @classmethod
+    def coerce_case_scope(cls, v):
+        if v is None or (isinstance(v, str) and v.strip().upper() in ("", "NONE", "NULL")):
+            return CaseScope.CCN.value
+        if isinstance(v, str):
+            v_upper = v.strip().upper()
+            if v_upper in {cs.value for cs in CaseScope}:
+                return v_upper
+            return CaseScope.CCN.value
+        return v
+
+    @field_validator("is_framed", mode="before")
+    @classmethod
+    def coerce_is_framed(cls, v):
+        if v is None:
+            return False
+        if isinstance(v, str):
+            return v.strip().lower() in ("true", "1", "yes", "framed")
+        return bool(v)
+
+    @field_validator("referent", "object_referent", mode="before")
+    @classmethod
+    def normalize_referent_code(cls, v):
+        if v is None or (isinstance(v, str) and v.strip().lower() in ("", "none", "null")):
+            return None
+        if isinstance(v, str):
+            low = v.strip().lower()
+            aliases = {
+                "obv": "3ob",
+                "obviative": "3ob",
+                "3m2": "3ob",
+                "rdp": "3rdp",
+                "resumptive": "3rdp",
+                "mx": "3mx",
+                "ma": "3ma",
+                "mi": "3mi",
+                "pa": "3pa",
+                "pi": "3pi",
+            }
+            return aliases.get(low, low)
         return v
 
 

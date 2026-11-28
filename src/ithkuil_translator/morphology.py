@@ -21,6 +21,7 @@ from .schemas import (
     AgencyIntent,
     Aspect,
     Case,
+    CaseScope,
     Configuration,
     EmotionValence,
     Essence,
@@ -120,6 +121,16 @@ SLOT_VIII_MOOD_CN: dict[Mood, str] = {
     Mood.DUB: "hm",
 }
 
+# Slot VIII (Cn): Official Case-Scope consonants for framed verbs & nouns (Pattern 1)
+SLOT_VIII_CASE_SCOPE_CN: dict[CaseScope, str] = {
+    CaseScope.CCN: "h",
+    CaseScope.CCA: "hl",
+    CaseScope.CCS: "hr",
+    CaseScope.CCQ: "hm",
+    CaseScope.CCP: "hn",
+    CaseScope.CCV: "hň",
+}
+
 # Slot IX (Vk): Validation vowels for unframed main verbs (Evidentiality)
 SLOT_IX_VK_EVIDENTIALITY: dict[Evidentiality, str] = {
     Evidentiality.EXPERIENTIAL: "a",  # Observational
@@ -128,22 +139,95 @@ SLOT_IX_VK_EVIDENTIALITY: dict[Evidentiality, str] = {
     Evidentiality.ASSUMED: "o",       # Intuitive
 }
 
-# Slot IX (Vc): Official New Ithkuil Case vowels (Transrelative + Appositive/Locative)
+# Slot IX (Vc): Official New Ithkuil 68 Case vowels (Sec. 4.2-4.9) + legacy aliases
 SLOT_IX_VC: dict[Case, str] = {
+    # Group 1: Transrelative (Sec. 4.2)
     Case.THM: "a",
     Case.INS: "ä",
     Case.ABS: "e",
     Case.AFF: "i",
+    Case.STM: "ëi",
     Case.EFF: "ö",
     Case.ERG: "o",
-    Case.ACT: "o",   # Alias Ergative
     Case.DAT: "ü",
+    Case.IND: "u",
+    Case.ACT: "o",   # Backward-compatible Ergative/Actant alias
+
+    # Group 2: Appositive (Sec. 4.3)
     Case.POS: "ai",
     Case.PRP: "au",
-    Case.COM: "eu",
-    Case.LOC: "ia",
+    Case.GEN: "ei",
+    Case.ATT: "eu",
+    Case.PDC: "ëu",
+    Case.ITP: "ou",
+    Case.OGN: "oi",
+    Case.IDP: "iu",
+    Case.PAR: "ui",
+
+    # Group 3: Associative (Sec. 4.4)
+    Case.APL: "ia",
+    Case.PUR: "ie",
+    Case.TRA: "io",
+    Case.DFR: "iö",
+    Case.CRS: "eë",
+    Case.TSP: "uö",
+    Case.CMM: "uo",
+    Case.CMP: "ue",
+    Case.CSD: "ua",
+
+    # Group 4: Adverbial (Sec. 4.5)
+    Case.FUN: "ao",
+    Case.TFM: "aö",
+    Case.CLA: "eo",
+    Case.RSL: "eö",
+    Case.CSM: "oë",
+    Case.CON: "öe",
+    Case.AVR: "oe",
+    Case.CVS: "öa",
+    Case.SIT: "oa",
+
+    # Group 5: Relational (Sec. 4.6)
+    Case.PRN: "a'a",
+    Case.DSP: "ä'ä",
+    Case.COR: "e'e",
+    Case.CPS: "i'i",
+    Case.COM: "ë'i",
+    Case.UTL: "ö'ö",
+    Case.PRD: "o'o",
+    Case.RLT: "u'u",
+
+    # Group 6: Affinitive (Sec. 4.7)
+    Case.ATV: "a'i",  # Official 4.7.1 ACT (Activative)
+    Case.ASI: "a'u",
+    Case.ESS: "e'i",
+    Case.TRM: "e'u",
+    Case.SEL: "ë'u",
+    Case.CFM: "o'u",
+    Case.DEP: "o'i",
+    Case.VOC: "u'i",
+
+    # Group 7: Spatial (Sec. 4.8)
+    Case.LOC: "i'a",
+    Case.ATD: "i'e",
+    Case.ALL: "i'o",
+    Case.ABL: "i'ö",
+    Case.ORI: "e'ë",
+    Case.IRL: "u'ö",
+    Case.INV: "u'o",
+    Case.NAV: "u'a",
+
+    # Group 8: Temporal (Sec. 4.9)
+    Case.CNR: "a'o",
+    Case.ASS: "a'ö",
+    Case.PER: "e'o",
+    Case.PRO: "e'ö",
+    Case.PCV: "o'ë",
+    Case.PCR: "ö'e",
+    Case.ELP: "o'e",
+    Case.PLM: "o'a",
+
+    # Legacy alias
     Case.RSN: "ea",
-    Case.CON: "oe",
 }
 
 # Slot X (Cb): Official Bias consonantal suffixes
@@ -156,7 +240,7 @@ SLOT_X_BIAS: dict[EmotionValence, str] = {
     EmotionValence.FEAR: "žž",
 }
 
-# Personal Referentials (Official New Ithkuil C1 consonantal roots)
+# Personal Referentials (Official New Ithkuil C1 consonantal roots + Switch-Reference Obv/Rdp)
 REFERENT_C1: dict[str, tuple[str, str]] = {
     "1m": ("l", "1m (I/me)"),
     "2m": ("c", "2m (you)"),
@@ -165,6 +249,10 @@ REFERENT_C1: dict[str, tuple[str, str]] = {
     "1p": ("d", "1p (we/us)"),
     "2p": ("z", "2p (you all)"),
     "3pa": ("n", "3pa (they/them)"),
+    "3ob": ("ll", "Obv (other 3rd party)"),
+    "3rdp": ("th", "Rdp (resumptive/earlier referent)"),
+    "3pi": ("ż", "3pi (those things)"),
+    "3mx": ("č", "Mx (mixed 3rd party)"),
 }
 
 _VOWELS = set("aeiouäëöüâêîôû")
@@ -284,21 +372,61 @@ def _build_slot_vii(spec: Formative) -> tuple[str, list[str]]:
     return "".join(affixes), notes
 
 
-def _apply_stress_marker(core: str, final_v: str, pos: PartOfSpeech) -> tuple[str, str]:
-    """Penultimate stress for NOUN, Ultimate stress (acute accent) for VERB."""
+_FALLING_DIPHTHONGS = {"ai", "ei", "ëi", "oi", "ui", "au", "eu", "ëu", "ou", "iu"}
+
+
+def _find_syllable_spans(word: str) -> list[tuple[int, int]]:
+    """Return (start, end) character spans for each phonological syllable nucleus in an NFC word."""
+    spans: list[tuple[int, int]] = []
+    i = 0
+    n = len(word)
+    while i < n:
+        if word[i] in _VOWELS:
+            if i + 1 < n and word[i : i + 2] in _FALLING_DIPHTHONGS:
+                spans.append((i, i + 2))
+                i += 2
+            else:
+                spans.append((i, i + 1))
+                i += 1
+        else:
+            i += 1
+    return spans
+
+
+def _stress_nucleus(nuc: str) -> str:
+    """Apply acute stress accent to a vowel or falling diphthong nucleus."""
+    acute_single = {
+        "a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú",
+        "ä": "ä́", "ë": "ë́", "ö": "ö́", "ü": "ǘ",
+    }
+    if len(nuc) == 2 and nuc in _FALLING_DIPHTHONGS:
+        return f"{nuc[0]}{acute_single.get(nuc[1], nuc[1])}"
+    return acute_single.get(nuc, nuc)
+
+
+def _apply_stress_marker(
+    core: str,
+    final_v: str,
+    pos: PartOfSpeech,
+    is_framed: bool = False,
+) -> tuple[str, str]:
+    """Penultimate (NOUN), Ultimate (unframed VERB), or Antepenultimate (framed VERB)."""
     joined = _join_phonotactic(core, final_v)
     if pos == PartOfSpeech.NOUN:
         return joined, "penultimate (NOUN)"
 
-    # Mark final vowel with an acute accent for ultimate stress
-    acute_map = {
-        "a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú",
-        "ä": "ä́", "ö": "ö́", "ü": "ǘ",
-        "ia": "iá", "ea": "eá", "ai": "aí", "au": "aú", "eu": "eú", "ei": "eí",
-    }
-    prefix = joined[:-len(final_v)]
-    stressed_v = acute_map.get(final_v, final_v)
-    return f"{prefix}{stressed_v}", "ultimate (VERB)"
+    spans = _find_syllable_spans(joined)
+    if not spans:
+        return joined, "ultimate (VERB)"
+
+    if is_framed and len(spans) >= 3:
+        s, e = spans[-3]
+        stressed = _stress_nucleus(joined[s:e])
+        return f"{joined[:s]}{stressed}{joined[e:]}", "antepenultimate (FRAMED VERB)"
+
+    s, e = spans[-1]
+    stressed = _stress_nucleus(joined[s:e])
+    return f"{joined[:s]}{stressed}{joined[e:]}", "ultimate (VERB)"
 
 
 def _compile_referential(referent: str | None, case: Case) -> CompiledReferential | None:
@@ -343,13 +471,22 @@ class MorphologicalCompiler:
         vxcs, vxcs_notes = _build_slot_vii(spec)
 
         vn = SLOT_VIII_VN_ASPECT[spec.aspect]
-        # Official New Ithkuil rule: `h` (FAC.CCN) is elided when `Vn` is empty
-        if spec.mood == Mood.FAC and not vn:
+        is_framed_verb = spec.part_of_speech == PartOfSpeech.VERB and spec.is_framed
+        # Official New Ithkuil rule: `h` (FAC/CCN) is elided when `Vn` is empty
+        if is_framed_verb:
+            if spec.case_scope == CaseScope.CCN and not vn:
+                cn = ""
+            else:
+                cn = f"{vn}{SLOT_VIII_CASE_SCOPE_CN[spec.case_scope]}"
+        elif spec.mood == Mood.FAC and not vn:
             cn = ""
         else:
             cn = f"{vn}{SLOT_VIII_MOOD_CN[spec.mood]}"
 
-        if spec.part_of_speech == PartOfSpeech.VERB and spec.illocution == Illocution.IRG:
+        if is_framed_verb:
+            slot_ix = SLOT_IX_VC[spec.case]
+            slot_ix_label = f"{slot_ix} (Vc:{spec.case.value}, FRAMED)"
+        elif spec.part_of_speech == PartOfSpeech.VERB and spec.illocution == Illocution.IRG:
             slot_ix = "ei"
             slot_ix_label = "ei (Vk:IRG)"
         elif spec.part_of_speech == PartOfSpeech.VERB and spec.case == Case.THM:
@@ -368,8 +505,16 @@ class MorphologicalCompiler:
         if cn:
             core = _join_phonotactic(core, cn)
 
-        word_main, stress_desc = _apply_stress_marker(core, slot_ix, spec.part_of_speech)
+        word_main, stress_desc = _apply_stress_marker(
+            core,
+            slot_ix,
+            spec.part_of_speech,
+            is_framed=is_framed_verb,
+        )
         full_word = f"{word_main} {cb}".strip() if cb else word_main
+
+        slot_viii_key = "Slot VIII (VnCn - Aspect/Case-Scope)" if is_framed_verb else "Slot VIII (VnCn - Aspect/Mood)"
+        slot_viii_empty = "∅ (CCN elided)" if is_framed_verb else "∅ (FAC.CCN elided)"
 
         slots = {
             "Slot II (Vv - Stem/Version)": vv,
@@ -379,7 +524,7 @@ class MorphologicalCompiler:
             "Slot IV (Vr - Function)": vr,
             "Slot VI (Ca - Config/Persp/Ess)": ca,
             "Slot VII (VxCs - Official Affixes)": f"{vxcs} ({', '.join(vxcs_notes)})" if vxcs else "∅",
-            "Slot VIII (VnCn - Aspect/Mood)": cn or "∅ (FAC.CCN elided)",
+            slot_viii_key: cn or slot_viii_empty,
             "Slot IX (Vc/Vk - Case/Validation)": slot_ix_label,
             "Slot X (Cb - Bias)": cb or "∅",
         }
@@ -390,7 +535,7 @@ class MorphologicalCompiler:
 
         gloss_parts = [
             root_entry.gloss_en.upper(),
-            spec.part_of_speech.value,
+            "FRAMED.VERB" if is_framed_verb else spec.part_of_speech.value,
             f"{spec.version.value}.{spec.function.value}",
             f"{spec.configuration.value}/{spec.perspective.value}/{spec.essence.value}",
         ]

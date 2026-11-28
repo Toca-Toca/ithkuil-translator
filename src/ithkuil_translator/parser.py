@@ -67,12 +67,14 @@ REQUIRED JSON SCHEMA:
       "illocution": "ASR | IRG",
       "aspect": "NONE | RTR | PRS | HAB | PRG | ICP | CNT | CSS",
       "emotion_valence": "NEUTRAL | SURPRISE | REGRET | ANGER | JOY | FEAR",
-      "case": "THM | INS | ABS | AFF | EFF | ERG | ACT | DAT | POS | PRP | COM | LOC | RSN | CON",
-      "extra_affixes": ["optional official Cs/abbr codes with optional :D1..D9, e.g. 'TME:D7' (late), 'TD1:D7' (long duration), 'FRQ:D7' (frequently)"],
-      "referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null (subject/agent/experiencer)",
-      "referent_case": "DAT | THM | ACT | EFF | RSN | LOC",
-      "object_referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null (direct object/theme, e.g. '2m' in 'I hate you')",
-      "object_referent_case": "THM | ACT | DAT",
+      "case": "THM | INS | ABS | AFF | STM | EFF | ERG | ACT | DAT | IND | POS | PRP | GEN | ATT | PDC | ITP | OGN | IDP | PAR | APL | PUR | TRA | DFR | CRS | TSP | CMM | CMP | CSD | FUN | TFM | CLA | RSL | CSM | CON | AVR | CVS | SIT | PRN | DSP | COR | CPS | COM | UTL | PRD | RLT | ATV | ASI | ESS | TRM | SEL | CFM | DEP | VOC | LOC | ATD | ALL | ABL | ORI | IRL | INV | NAV | CNR | ASS | PER | PRO | PCV | PCR | ELP | PLM | RSN",
+      "is_framed": "boolean (true ONLY if this VERB formative is a subordinate/relative/complement Case-Frame)",
+      "case_scope": "CCN | CCA | CCS | CCQ | CCP | CCV (use CCN by default)",
+      "extra_affixes": ["optional official Cs/abbr codes with optional :D1..D9, e.g. 'TME:D7' (late), 'FRQ:D7' (frequently), 'SWR:D1' (nearest referent), 'SWR:D5' (first referent)"],
+      "referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | 3ob | 3rdp | 3pi | 3mx | null (subject/agent/experiencer; use 3ob for secondary/obviative 3rd party)",
+      "referent_case": "DAT | THM | ACT | ERG | EFF | LOC | RLT",
+      "object_referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | 3ob | 3rdp | 3pi | 3mx | null (direct object/theme, e.g. '2m' in 'I hate you', '3ob' for secondary person)",
+      "object_referent_case": "THM | ACT | ERG | ABS | DAT",
       "proper_noun": "string or null (person/place/foreign proper name in the clause, e.g. 'Yanto', 'Tacco', 'Clara')",
       "proper_noun_case": "THM | ACT | ERG | DAT | LOC | ABS | INS | COM"
     }
@@ -120,6 +122,15 @@ STRICT RULES:
      - Formative 2: "is not" (part_of_speech="VERB", root_concept="equivalence", polarity="NEGATIVE")
      - Formative 3: "territory" (part_of_speech="NOUN", case="THM", root_concept="territory")
    - Clauses with 'although', 'even though', 'despite' MUST use case="CON" (Concessive), NOT case="RSN" or "EFF"!
+7. SWITCH-REFERENCE ANAPHORA & OBVIATION (DISTINCT 3RD-PERSON PARTICIPANTS):
+   - When a sentence has TWO distinct 3rd-person animate entities (e.g. "The scientist who corrected the student admitted that she had been wrong"):
+     DO NOT map both to `3ma`! Assign the primary entity (the scientist) to `3ma` and the secondary entity (the student) to `3ob` (Obviative).
+     For an anaphoric pronoun ("she"/"he") in a subsequent clause: use `3rdp` (resumptive -> first party) or `3ob` (obviative -> other party), and optionally attach `SWR:D5` (first referent) or `SWR:D1` (nearest preceding referent).
+8. CASE-FRAMED SUBORDINATE, RELATIVE, & COMPARATIVE CLAUSES:
+   - Relative clauses modifying a noun ("who corrected the student", "that ate my hat"): emit the relative VERB with `is_framed=true, case="RLT"`.
+   - Complement clauses after verbs of cognition/speech ("admitted that she had been wrong", "knows that ..."): emit the complement VERB with `is_framed=true, case="THM"`.
+   - Temporal / Purposive / Aversive / Concessive subordinate verbs: set `is_framed=true` with `CNR` (while), `PCV` (before), `PCR` (after), `PUR` (in order to), `AVR` (lest/for fear of), `CON` (although).
+   - Comparative targets ("more useful than X", "faster than Y"): emit X/Y with `case="CMP"`.
    - Output ONLY valid JSON matching the schema. No extra text."""
 
 SYSTEM_PROMPT_SINGLE = SYSTEM_PROMPT_PLAN
@@ -329,8 +340,8 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             detected = _detect_referent(clause.source_token or "")
             if detected:
                 clause.referent = detected
-            elif sentence_ref in ("1m", "1p"):
-                inanimate_subj = {"today", "it", "this", "that", "weather", "day", "night", "project", "thing", "things"}
+            elif clause.part_of_speech == PartOfSpeech.VERB and sentence_ref in ("1m", "1p"):
+                inanimate_subj = {"today", "it", "this", "that", "weather", "day", "night", "project", "thing", "things", "map", "territory", "evidence", "absence", "curiosity"}
                 if not (check_tokens & inanimate_subj):
                     clause.referent = sentence_ref
             # Otherwise leave as None for 3rd-person / inanimate subjects
@@ -341,6 +352,9 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         if det_obj and not clause.object_referent:
             clause.object_referent = det_obj
             clause.object_referent_case = Case.THM if clause.function == Function.STA else Case.ACT
+
+        if re.search(r"\b(?:although|even though|despite|in spite of)\b", check_text):
+            clause.case = Case.CON
 
         if clause.referent is not None:
             clause.referent_case = Case.DAT if clause.function == Function.STA else Case.ACT
@@ -929,7 +943,9 @@ class OfflineHeuristicParser:
         if root_concept in self._STATIVE_LEMMAS and agency == AgencyIntent.DELIBERATE:
             agency = AgencyIntent.NEUTRAL
 
-        if is_causal_followup:
+        if re.search(r"\b(?:although|even though|despite|in spite of)\b", lower):
+            case = Case.CON
+        elif is_causal_followup:
             case = Case.EFF
         elif func == Function.STA and pos == PartOfSpeech.VERB:
             case = Case.THM

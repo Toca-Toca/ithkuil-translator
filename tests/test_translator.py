@@ -823,4 +823,92 @@ def test_relational_noun_phrases_and_copula():
     assert "Absence of evidence is not evidence of absence" in dec.natural_english
 
 
+def test_all_68_cases_switch_reference_and_case_frames():
+    """Verify all 68 official cases, Obv/Rdp switch-reference, and antepenultimate Case-Frames round-trip."""
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.morphology import SLOT_IX_VC
+    from ithkuil_translator.schemas import CaseScope
+
+    compiler = MorphologicalCompiler()
+
+    # 1. All 68 official cases + aliases compile cleanly and decode uniquely
+    for c in Case:
+        assert c in SLOT_IX_VC, f"Missing Vc mapping for {c}"
+        spec = Formative(
+            root_concept="book",
+            part_of_speech=PartOfSpeech.NOUN,
+            function=Function.STA,
+            case=c,
+        )
+        compiled = compiler.compile_formative(spec)
+        dec = decompile_sentence(compiled.full_phrase)
+        assert len(dec.formatives) == 1
+        # Check non-alias official cases map back identically
+        if c not in (Case.ERG,):  # ERG shares 'o' with legacy ACT alias
+            assert dec.formatives[0].spec.case == c, f"Case mismatch for {c}: got {dec.formatives[0].spec.case}"
+
+    # 2. Switch-reference anaphora: 3ma (mo) vs 3ob (llo) vs 3rdp (thü) + SWR affix
+    obv_spec = Formative(
+        root_concept="correct",
+        function=Function.DYN,
+        temporal_context="PAST",
+        referent="3ma",
+        referent_case=Case.ACT,
+        object_referent="3ob",
+        object_referent_case=Case.ACT,
+        is_framed=True,
+        case=Case.RLT,
+    )
+    obv_compiled = compiler.compile_formative(obv_spec)
+    assert obv_compiled.stress == "antepenultimate (FRAMED VERB)"
+    assert "llo" in obv_compiled.full_phrase
+    assert "u'u" in obv_compiled.word
+
+    rdp_spec = Formative(
+        root_concept="mistake",
+        function=Function.STA,
+        temporal_context="PAST",
+        referent="3rdp",
+        referent_case=Case.DAT,
+        is_framed=True,
+        case=Case.THM,
+        case_scope=CaseScope.CCA,
+    )
+    rdp_compiled = compiler.compile_formative(rdp_spec)
+    assert rdp_compiled.stress == "antepenultimate (FRAMED VERB)"
+    assert "thü" in rdp_compiled.full_phrase
+    assert "hl" in rdp_compiled.word  # CaseScope.CCA
+
+    # 3. Round-trip framed relative + complement sentence
+    framed_phrase = f"{obv_compiled.full_phrase} {rdp_compiled.full_phrase}"
+    dec_framed = decompile_sentence(framed_phrase)
+    assert len(dec_framed.formatives) == 2
+    assert dec_framed.formatives[0].spec.is_framed is True
+    assert dec_framed.formatives[0].spec.case == Case.RLT
+    assert dec_framed.formatives[0].spec.object_referent == "3ob"
+    assert dec_framed.formatives[1].spec.is_framed is True
+    assert dec_framed.formatives[1].spec.case == Case.THM
+    assert dec_framed.formatives[1].spec.case_scope == CaseScope.CCA
+    assert dec_framed.formatives[1].spec.referent == "3rdp"
+    assert "who/which" in dec_framed.natural_english.lower()
+    assert "that" in dec_framed.natural_english.lower()
+
+    # 4. Official Concessive (CON = -öe) on framed/noun clauses
+    con_spec = Formative(
+        root_concept="know",
+        polarity="NEGATIVE",
+        is_framed=True,
+        case=Case.CON,
+        referent="1p",
+        referent_case=Case.DAT,
+    )
+    con_compiled = compiler.compile_formative(con_spec)
+    assert "öe" in con_compiled.word
+    dec_con = decompile_sentence(con_compiled.full_phrase)
+    assert dec_con.formatives[0].spec.case == Case.CON
+    assert dec_con.formatives[0].spec.is_framed is True
+    assert "although" in dec_con.natural_english.lower()
+
+
+
 

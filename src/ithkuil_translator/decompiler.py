@@ -19,16 +19,19 @@ from .morphology import (
     REFERENT_C1,
     SLOT_II_VV,
     SLOT_IV_VR,
+    SLOT_VIII_CASE_SCOPE_CN,
     SLOT_VIII_MOOD_CN,
     SLOT_VIII_VN_ASPECT,
     SLOT_IX_VC,
     SLOT_IX_VK_EVIDENTIALITY,
     SLOT_X_BIAS,
+    _find_syllable_spans,
 )
 from .schemas import (
     AgencyIntent,
     Aspect,
     Case,
+    CaseScope,
     Configuration,
     EmotionValence,
     Essence,
@@ -47,6 +50,8 @@ _VR_REV: dict[str, Function] = {v: k for k, v in SLOT_IV_VR.items()}
 _CA_REV: dict[str, tuple[Configuration, Perspective, Essence]] = {v: k for k, v in _CA_TABLE.items()}
 _VN_REV: dict[str, Aspect] = {v: k for k, v in SLOT_VIII_VN_ASPECT.items() if v}
 _CN_REV: dict[str, Mood] = {v: k for k, v in SLOT_VIII_MOOD_CN.items()}
+_CASE_SCOPE_REV: dict[str, CaseScope] = {v: k for k, v in SLOT_VIII_CASE_SCOPE_CN.items()}
+_ALL_CN_STRS: list[str] = sorted(set(_CN_REV.keys()) | set(_CASE_SCOPE_REV.keys()), key=len, reverse=True)
 _VK_REV: dict[str, Evidentiality] = {v: k for k, v in SLOT_IX_VK_EVIDENTIALITY.items()}
 _CB_REV: dict[str, EmotionValence] = {v: k for k, v in SLOT_X_BIAS.items() if v}
 _DEGREE_VOWEL_REV: dict[str, int] = {v: deg for deg, v in _TYPE1_DEGREE_VOWELS.items()}
@@ -83,6 +88,10 @@ _REFERENT_SUBJECT_EN = {
     "1p": "we",
     "2p": "you all",
     "3pa": "they",
+    "3ob": "the other",
+    "3rdp": "the former",
+    "3pi": "those things",
+    "3mx": "they/it",
 }
 
 _REFERENT_OBJECT_EN = {
@@ -93,6 +102,10 @@ _REFERENT_OBJECT_EN = {
     "1p": "us",
     "2p": "you all",
     "3pa": "them",
+    "3ob": "the other",
+    "3rdp": "the former",
+    "3pi": "those things",
+    "3mx": "them/it",
 }
 
 _REVERSE_ENGLISH_SYSTEM_PROMPT = """You are a New Ithkuil (Ithkuil IV) to English Translator.
@@ -126,45 +139,91 @@ def _lookup_root_by_cr(cr: str) -> RootEntry:
     return RootEntry(cr=cr, gloss_en=cr, gloss_id=cr, is_neologism=True)
 
 
-def _strip_final_stress(word: str) -> tuple[str, str, PartOfSpeech, str]:
-    """Separate the final Vc/Vk vowel cluster and detect penultimate vs. ultimate stress."""
+_CIRCUMFLEX_MAP = {"â": "ä", "ê": "ë", "î": "i", "ô": "ö", "û": "ü"}
+
+
+def _strip_final_stress(word: str) -> tuple[str, str, PartOfSpeech, str, bool]:
+    """Separate Slot IX Vc/Vk (including V'V glottal cases) and detect penultimate, ultimate, or antepenultimate stress."""
     nfc = unicodedata.normalize("NFC", word.strip().lower())
     nfd = unicodedata.normalize("NFD", nfc)
 
-    # Extract trailing vowel run (including combining diacritics like acute \u0301 and diaeresis \u0308)
-    idx = len(nfd)
+    # Identify character position of stressed vowel in unmarked NFC form
+    clean_chars: list[str] = []
+    stressed_char_idx: int | None = None
+    i = 0
+    while i < len(nfd):
+        ch = nfd[i]
+        if ch == "\u0301":
+            if clean_chars:
+                stressed_char_idx = len(clean_chars) - 1
+            i += 1
+            continue
+        # Combine base + diaeresis if present
+        if i + 1 < len(nfd) and nfd[i + 1] == "\u0308":
+            comb = unicodedata.normalize("NFC", ch + "\u0308")
+            clean_chars.append(comb)
+            i += 2
+            continue
+        if ch in _CIRCUMFLEX_MAP:
+            stressed_char_idx = len(clean_chars)
+            clean_chars.append(_CIRCUMFLEX_MAP[ch])
+            i += 1
+            continue
+        clean_chars.append(ch)
+        i += 1
+
+    unmarked_nfc = unicodedata.normalize("NFC", "".join(clean_chars))
+    spans = _find_syllable_spans(unmarked_nfc)
+    stressed_syl: int | None = None
+    if stressed_char_idx is not None:
+        # Map NFD clean_chars index roughly to NFC spans by counting vowels/characters
+        # Re-normalize slice up to stressed_char_idx to locate exact NFC position
+        nfc_prefix = unicodedata.normalize("NFC", "".join(clean_chars[: stressed_char_idx + 1]))
+        target_pos = max(0, len(nfc_prefix) - 1)
+        for syl_idx, (s, e) in enumerate(spans):
+            if s <= target_pos < e:
+                stressed_syl = syl_idx
+                break
+
+    # Extract trailing Slot IX Vc/Vk vowel cluster (including V'V like i'a, u'u, ö'e)
+    idx = len(unmarked_nfc)
     while idx > 0:
-        ch = nfd[idx - 1]
-        if ch in _VOWELS or unicodedata.combining(ch) > 0:
+        ch = unmarked_nfc[idx - 1]
+        if ch in _VOWELS:
+            idx -= 1
+        elif ch == "'" and idx >= 2 and unmarked_nfc[idx - 2] in _VOWELS:
             idx -= 1
         else:
             break
 
-    raw_tail = nfd[idx:]
-    if not raw_tail:
+    final_v = unmarked_nfc[idx:]
+    if not final_v:
         raise ValueError(f"Formative '{word}' does not end with a valid Slot IX vowel (Vc/Vk)")
 
-    has_acute = "\u0301" in raw_tail
-    unstressed_nfd = raw_tail.replace("\u0301", "")
-    final_v = unicodedata.normalize("NFC", unstressed_nfd)
-    core = unicodedata.normalize("NFC", nfd[:idx]).rstrip("'")
+    core = unmarked_nfc[:idx].rstrip("'")
 
-    pos = PartOfSpeech.VERB if has_acute else PartOfSpeech.NOUN
-    stress_desc = "ultimate (VERB)" if has_acute else "penultimate (NOUN)"
-    return core, final_v, pos, stress_desc
+    if stressed_syl is not None and spans:
+        if stressed_syl == len(spans) - 1:
+            return core, final_v, PartOfSpeech.VERB, "ultimate (VERB)", False
+        if len(spans) >= 3 and stressed_syl == len(spans) - 3:
+            return core, final_v, PartOfSpeech.VERB, "antepenultimate (FRAMED VERB)", True
+        return core, final_v, PartOfSpeech.VERB, "ultimate (VERB)", False
+
+    return core, final_v, PartOfSpeech.NOUN, "penultimate (NOUN)", False
 
 
 def _parse_referential_token(token: str) -> tuple[str, Case, str] | None:
-    """Parse a standalone personal referential word (e.g. 'lo', 'lü', 'cü', 'mo')."""
+    """Parse a standalone personal referential word (e.g. 'lo', 'lü', 'llo', 'tho')."""
     cleaned = unicodedata.normalize("NFC", token.strip().lower())
     if len(cleaned) < 2:
         return None
-    c1 = cleaned[0]
-    vc = cleaned[1:]
-    if c1 in _REFERENT_C1_REV and vc in _VC_REV:
-        ref_code, desc = _REFERENT_C1_REV[c1]
-        case = _VC_REV[vc]
-        return ref_code, case, f"REF:{desc}.{case.value}"
+    for c1 in sorted(_REFERENT_C1_REV.keys(), key=len, reverse=True):
+        if cleaned.startswith(c1):
+            vc = cleaned[len(c1) :]
+            if vc in _VC_REV:
+                ref_code, desc = _REFERENT_C1_REV[c1]
+                case = _VC_REV[vc]
+                return ref_code, case, f"REF:{desc}.{case.value}"
     return None
 
 
@@ -209,23 +268,33 @@ def _decode_affix_entry(cs: str, degree: int, form: str) -> DecodedAffix:
     return DecodedAffix(abbr=abbr, cs=cs, degree=degree, form=form, meaning=meaning)
 
 
-def _parse_slot_vii_viii(tail: str) -> tuple[list[DecodedAffix], Aspect, Mood] | None:
+def _parse_slot_vii_viii(
+    tail: str,
+    is_framed: bool = False,
+) -> tuple[list[DecodedAffix], Aspect, Mood, CaseScope] | None:
     """Recursively parse Slot VII (VxCs)* and optional Slot VIII (VnCn) from the post-Ca tail."""
     if not tail:
-        return [], Aspect.NONE, Mood.FAC
+        return [], Aspect.NONE, Mood.FAC, CaseScope.CCN
 
-    # Check empty-Vn non-FAC mood suffix (e.g. 'hl', 'hr', 'hm', or 'ëhl')
+    def _cn_to_mood_scope(cn_val: str) -> tuple[Mood, CaseScope]:
+        if is_framed:
+            return Mood.FAC, _CASE_SCOPE_REV.get(cn_val, CaseScope.CCN)
+        return _CN_REV.get(cn_val, Mood.FAC), _CASE_SCOPE_REV.get(cn_val, CaseScope.CCN)
+
+    # Check empty-Vn non-FAC mood/case-scope suffix (e.g. 'hl', 'hr', 'hm', 'hn', 'hň', or 'ëhl')
     no_epenthetic = tail[1:] if tail.startswith("ë") else tail
-    if no_epenthetic in _CN_REV:
-        return [], Aspect.NONE, _CN_REV[no_epenthetic]
+    if no_epenthetic in _ALL_CN_STRS:
+        m_val, cs_val = _cn_to_mood_scope(no_epenthetic)
+        return [], Aspect.NONE, m_val, cs_val
 
     # Check Slot VIII Vn+Cn at the end
     for vn_str, asp in _VN_REV.items():
         if tail.startswith(vn_str):
             rem_cn = tail[len(vn_str) :]
             rem_cn_clean = rem_cn[1:] if rem_cn.startswith("ë") else rem_cn
-            if rem_cn_clean in _CN_REV:
-                return [], asp, _CN_REV[rem_cn_clean]
+            if rem_cn_clean in _ALL_CN_STRS:
+                m_val, cs_val = _cn_to_mood_scope(rem_cn_clean)
+                return [], asp, m_val, cs_val
 
     # Skip hiatus glottal stop if present before a Vx vowel
     work = tail[1:] if tail.startswith("'") else tail
@@ -243,19 +312,20 @@ def _parse_slot_vii_viii(tail: str) -> tuple[list[DecodedAffix], Aspect, Mood] |
 
         # Case 1: full consonant cluster is an official Cs and remainder continues (or ends word)
         if cs_run in AFFIX_BY_CODE:
-            sub = _parse_slot_vii_viii(remainder)
+            sub = _parse_slot_vii_viii(remainder, is_framed=is_framed)
             if sub is not None:
                 aff = _decode_affix_entry(cs_run, deg, f"{vx}{cs_run}")
-                return [aff, *sub[0]], sub[1], sub[2]
+                return [aff, *sub[0]], sub[1], sub[2], sub[3]
 
         # Case 2: end of word where Cs and non-FAC Cn fused (e.g. äkt + hl -> äktëhl)
         if not remainder:
-            for cn_str in sorted(_CN_REV.keys(), key=len, reverse=True):
+            for cn_str in _ALL_CN_STRS:
                 if cs_run.endswith(cn_str) and len(cs_run) > len(cn_str):
                     prefix_cs = cs_run[: -len(cn_str)].rstrip("ë")
                     if prefix_cs in AFFIX_BY_CODE:
                         aff = _decode_affix_entry(prefix_cs, deg, f"{vx}{prefix_cs}")
-                        return [aff], Aspect.NONE, _CN_REV[cn_str]
+                        m_val, cs_val = _cn_to_mood_scope(cn_str)
+                        return [aff], Aspect.NONE, m_val, cs_val
 
     return None
 
@@ -495,15 +565,32 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             if obj:
                 core_en = f"{core_en} {obj}"
         elif spec.part_of_speech == PartOfSpeech.NOUN and not spec.referent:
-            noun_word = "memory" if base == "remember" else base
-            if spec.case == Case.POS:
-                return f"of {noun_word}", True
-            if spec.case == Case.COM:
-                return f"with {noun_word}", True
-            if spec.case == Case.INS:
-                return f"using {noun_word}", True
-            if spec.case == Case.LOC:
-                return f"at {noun_word}", True
+            noun_word = {"remember": "memory", "geopolitical country": "territory"}.get(base, base)
+            _noun_prep = {
+                Case.POS: f"of {noun_word}",
+                Case.GEN: f"of {noun_word}",
+                Case.PRP: f"of {noun_word}",
+                Case.COM: f"with {noun_word}",
+                Case.INS: f"using {noun_word}",
+                Case.LOC: f"at {noun_word}",
+                Case.ALL: f"toward {noun_word}",
+                Case.ABL: f"from {noun_word}",
+                Case.CMP: f"than {noun_word}",
+                Case.PUR: f"for {noun_word}",
+                Case.PRN: f"regarding {noun_word}",
+                Case.ASI: f"like {noun_word}",
+                Case.ESS: f"as {noun_word}",
+                Case.TFM: f"into {noun_word}",
+                Case.TRM: f"until {noun_word}",
+                Case.PCV: f"before {noun_word}",
+                Case.PCR: f"after {noun_word}",
+                Case.CNR: f"during {noun_word}",
+                Case.CRS: f"instead of {noun_word}",
+                Case.DFR: f"on behalf of {noun_word}",
+                Case.AVR: f"for fear of {noun_word}",
+            }
+            if spec.case in _noun_prep:
+                return _noun_prep[spec.case], True
             return noun_word, False
         else:
             pred = _STATIVE_ADJ_EN.get(base, base)
@@ -521,7 +608,12 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
         if base in ("equivalence", "be", "identification") or root_entry.cr == "č":
             core_en = "is not" if is_neg else "is"
             return core_en, False
-        verb = "greet" if base == "salutation" else base
+        _verb_overrides = {
+            "salutation": "greet",
+            "adjustment": "correct",
+            "acknowledgement": "admit",
+        }
+        verb = _verb_overrides.get(base, base)
         adv_str = (" ".join(advs) + " ") if advs else ""
         if is_irg:
             if spec.aspect in (Aspect.PRG, Aspect.CNT):
@@ -581,6 +673,27 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
     if prefix_cond:
         core_en = f"{prefix_cond}{core_en}"
 
+    if spec.is_framed:
+        _frame_map = {
+            Case.RLT: f"who/which {core_en}",
+            Case.DSP: f"which {core_en}",
+            Case.THM: f"that {core_en}",
+            Case.ABS: f"that {core_en}",
+            Case.CMP: f"than {core_en}",
+            Case.CON: f"although {core_en}",
+            Case.AVR: f"lest {core_en}",
+            Case.PUR: f"in order to {core_en}",
+            Case.CNR: f"while {core_en}",
+            Case.PCV: f"before {core_en}",
+            Case.PCR: f"after {core_en}",
+            Case.SIT: f"when {core_en}",
+            Case.RSL: f"so that {core_en}",
+            Case.CVS: f"unless {core_en}",
+            Case.RSN: f"because {core_en}",
+            Case.EFF: f"because {core_en}",
+        }
+        return _frame_map.get(spec.case, f"that {core_en}"), True
+
     if spec.case == Case.CON:
         return f"although {core_en}", True
     if spec.case == Case.RSN:
@@ -597,6 +710,13 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
     if all(_is_number_formative(d.root_entry, d.spec) for d in decoded):
         return " ".join(d.literal_english for d in decoded)
 
+    _space_prefixes = (
+        "of ", "with ", "at ", "using ", "in ", "toward ", "from ", "than ",
+        "for ", "regarding ", "like ", "as ", "into ", "until ", "before ",
+        "after ", "during ", "instead of ", "on behalf of ", "for fear of ",
+        "that ", "who/which ", "which ", "in order to ", "so that ", "lest ",
+    )
+
     out_parts: list[str] = []
     for item in decoded:
         clause, is_sub = _render_natural_clause(item)
@@ -604,7 +724,7 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
             out_parts.append(clause[0].upper() + clause[1:])
         elif is_sub:
             prev = out_parts[-1].rstrip(".!?")
-            sep = " " if clause.startswith(("of ", "with ", "at ", "using ", "in ")) else ", "
+            sep = " " if clause.startswith(_space_prefixes) else ", "
             out_parts[-1] = f"{prev}{sep}{clause}"
         elif clause in ("is", "is not", "equals", "does not equal") or out_parts[-1].lower().endswith(("is", "is not", "equals", "does not equal")):
             prev = out_parts[-1].rstrip(".!?")
@@ -761,7 +881,7 @@ def decompile_formative(
     carrier_tokens: tuple[str, str] | None = None,
 ) -> DecompiledFormative:
     """Deterministically parse a single New Ithkuil formative (plus optional referential & bias)."""
-    core, final_v, pos, stress_desc = _strip_final_stress(word)
+    core, final_v, pos, stress_desc, is_framed = _strip_final_stress(word)
 
     if not core or core[0] not in _VV_REV:
         raise ValueError(f"Invalid Slot II Vv vowel in '{word}'")
@@ -782,17 +902,19 @@ def decompile_formative(
     ca_run, tail = _split_leading_consonants(after_vr)
     ca_key: tuple[Configuration, Perspective, Essence] | None = None
     pre_mood: Mood | None = None
+    pre_scope: CaseScope | None = None
 
     if ca_run in _CA_REV:
         ca_key = _CA_REV[ca_run]
     elif not tail:
         # Handle Ca + Cn fusion when Slot VII and Vn are both empty
-        for cn_str in sorted(_CN_REV.keys(), key=len, reverse=True):
+        for cn_str in _ALL_CN_STRS:
             if ca_run.endswith(cn_str) and len(ca_run) > len(cn_str):
                 cand_ca = ca_run[: -len(cn_str)].rstrip("ë")
                 if cand_ca in _CA_REV:
                     ca_key = _CA_REV[cand_ca]
-                    pre_mood = _CN_REV[cn_str]
+                    pre_mood = _CN_REV.get(cn_str, Mood.FAC)
+                    pre_scope = _CASE_SCOPE_REV.get(cn_str, CaseScope.CCN)
                     break
 
     if ca_key is None:
@@ -803,15 +925,20 @@ def decompile_formative(
         affixes: list[DecodedAffix] = []
         aspect = Aspect.NONE
         mood = pre_mood
+        case_scope = pre_scope or CaseScope.CCN
     else:
-        parsed_tail = _parse_slot_vii_viii(tail)
+        parsed_tail = _parse_slot_vii_viii(tail, is_framed=is_framed)
         if parsed_tail is None:
             raise ValueError(f"Unable to segment Slots VII-VIII '{tail}' in '{word}'")
-        affixes, aspect, mood = parsed_tail
+        affixes, aspect, mood, case_scope = parsed_tail
 
-    # Slot IX: Vk (IRG or Evidentiality) on unframed main verbs vs Vc (Case)
+    # Slot IX: Vc for framed verbs & nouns; Vk (IRG or Evidentiality) on unframed main verbs
     illocution = Illocution.ASR
-    if pos == PartOfSpeech.VERB and final_v == "ei":
+    if is_framed:
+        evidentiality = Evidentiality.EXPERIENTIAL
+        case = _VC_REV.get(final_v, Case.THM)
+        slot_ix_label = f"{final_v} (Vc:{case.value}, FRAMED)"
+    elif pos == PartOfSpeech.VERB and final_v == "ei":
         illocution = Illocution.IRG
         evidentiality = Evidentiality.EXPERIENTIAL
         case = Case.THM
@@ -897,12 +1024,22 @@ def decompile_formative(
         object_referent_case=obj_referent_case,
         proper_noun=proper_noun,
         proper_noun_case=proper_noun_case,
+        is_framed=is_framed,
+        case_scope=case_scope,
         stem=stem,
         source_token=" ".join(p for p in (referent_token, word, bias_token, object_referent_token, carrier_str) if p),
     )
 
     vn_str = SLOT_VIII_VN_ASPECT[aspect]
-    cn_str = "" if (mood == Mood.FAC and not vn_str) else f"{vn_str}{SLOT_VIII_MOOD_CN[mood]}"
+    if is_framed:
+        cn_str = "" if (case_scope == CaseScope.CCN and not vn_str) else f"{vn_str}{SLOT_VIII_CASE_SCOPE_CN[case_scope]}"
+        slot_viii_key = "Slot VIII (VnCn - Aspect/Case-Scope)"
+        slot_viii_val = cn_str or "∅ (CCN elided)"
+    else:
+        cn_str = "" if (mood == Mood.FAC and not vn_str) else f"{vn_str}{SLOT_VIII_MOOD_CN[mood]}"
+        slot_viii_key = "Slot VIII (VnCn - Aspect/Mood)"
+        slot_viii_val = cn_str or "∅ (FAC.CCN elided)"
+
     vxcs_str = "".join(a.form for a in affixes)
     vxcs_notes = [f"{a.abbr}.D{a.degree}:{a.form}" for a in affixes]
 
@@ -914,7 +1051,7 @@ def decompile_formative(
         "Slot IV (Vr - Function)": f"{vr_char} ({function.value})",
         "Slot VI (Ca - Config/Persp/Ess)": f"{ca_run} ({configuration.value}/{perspective.value}/{essence.value})",
         "Slot VII (VxCs - Official Affixes)": f"{vxcs_str} ({', '.join(vxcs_notes)})" if affixes else "∅",
-        "Slot VIII (VnCn - Aspect/Mood)": cn_str or "∅ (FAC.CCN elided)",
+        slot_viii_key: slot_viii_val,
         "Slot IX (Vc/Vk - Case/Validation)": slot_ix_label,
         "Slot X (Cb - Bias)": cb_str or "∅",
     }
@@ -925,7 +1062,7 @@ def decompile_formative(
 
     gloss_parts = [
         root_entry.gloss_en.upper(),
-        pos.value,
+        "FRAMED.VERB" if is_framed else pos.value,
         f"{version.value}.{function.value}",
         f"{configuration.value}/{perspective.value}/{essence.value}",
     ]
