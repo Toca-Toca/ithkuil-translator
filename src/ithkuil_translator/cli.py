@@ -313,15 +313,6 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
             return 0
 
-        print("=== NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION ===")
-        print(f"Ithkuil : {decoded.input_text}")
-        print(f"English : {decoded.natural_english}")
-        if decoded.literal_english != decoded.natural_english:
-            print(f"Literal : {decoded.literal_english}")
-        if decoded.notes:
-            print(f"Notes   : {decoded.notes}")
-        print()
-
         for idx, item in enumerate(decoded.formatives, start=1):
             print(f"--- Formative #{idx}: {item.source_phrase} ---")
             if item.referential_gloss:
@@ -337,6 +328,15 @@ def main(argv: list[str] | None = None) -> int:
             for k, v in item.slots.items():
                 print(f"  - {k}: {v}")
             print()
+
+        print("=== NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION ===")
+        print(f"Ithkuil : {decoded.input_text}")
+        print(f"English : {decoded.natural_english}")
+        if decoded.literal_english != decoded.natural_english:
+            print(f"Literal : {decoded.literal_english}")
+        if decoded.notes:
+            print(f"Notes   : {decoded.notes}")
+        print()
 
         if args.svg:
             compiled_for_svg = [compiler.compile_formative(f.spec) for f in decoded.formatives]
@@ -365,13 +365,6 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         compiled = compiler.compile_plan(plan)
 
-    print("=== NEW ITHKUIL (ITHKUIL IV) TRANSLATION ===")
-    print(f"Input   : {args.text}")
-    print(f"Ithkuil : {' '.join(c.full_phrase for c in compiled)}")
-    if plan.discourse_notes:
-        print(f"Notes   : {plan.discourse_notes}")
-    print()
-
     for idx, item in enumerate(compiled, start=1):
         print(f"--- Formative #{idx}: {item.full_phrase} ---")
         if item.referential:
@@ -385,6 +378,13 @@ def main(argv: list[str] | None = None) -> int:
         for k, v in item.slots.items():
             print(f"  - {k}: {v}")
         print()
+
+    print("=== NEW ITHKUIL (ITHKUIL IV) TRANSLATION ===")
+    print(f"Input   : {args.text}")
+    print(f"Ithkuil : {' '.join(c.full_phrase for c in compiled)}")
+    if plan.discourse_notes:
+        print(f"Notes   : {plan.discourse_notes}")
+    print()
 
     if args.svg:
         ithkuil_sentence = " ".join(c.full_phrase for c in compiled)

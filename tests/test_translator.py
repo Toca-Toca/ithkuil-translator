@@ -654,6 +654,7 @@ def test_cli_to_en_offline_and_mock_gemini(capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION" in out
+    assert out.index("--- Formative #1:") < out.index("=== NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION ===")
     assert "Greetings joyfully! You are adequate." in out
     assert "Slot III (Cr - Root): tt" in out
 
