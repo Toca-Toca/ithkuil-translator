@@ -133,7 +133,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
     has_hypothetical = has_subjunctive or any(w in lower for w in ("pretend", "fantasy", "dreamed"))
     sentence_ref = _detect_referent(original_text)
 
-    # Fallback decomposition if a compound sentence was collapsed into 1 clause by a small LLM
+    # Fallback decomposition if a compound sentence was collapsed into 1 clause by an LLM
     clause_splits = [
         p.strip()
         for p in re.split(
@@ -141,7 +141,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             original_text.strip(),
             flags=re.IGNORECASE,
         )
-        if len(p.strip().split()) >= 2
+        if len(p.strip().split()) >= 2 or p.strip().lower() in ("hi", "hello", "hey")
     ]
     if len(plan.clauses) == 1 and len(clause_splits) >= 2:
         heuristic = OfflineHeuristicParser().parse_plan(original_text)
@@ -173,6 +173,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         )
         if is_question_clause:
             clause.illocution = Illocution.IRG
+            clause.part_of_speech = PartOfSpeech.VERB
             if "how are you" in check_text and clause.root_concept in ("adequacy", "efficiency", "condition", "state", "well"):
                 clause.root_concept = "healthiness"
 
