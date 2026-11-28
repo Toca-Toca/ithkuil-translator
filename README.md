@@ -123,11 +123,11 @@ ithkuil-translate "1 2 3 4 5 6 7 8 9 10 11 25 99 100" --offline --svg numbers.pn
 # Inspect JSON semantic plan only
 ithkuil-translate "Clara finally found the signal." --gemini --json-only
 
-# Reverse mode: New Ithkuil -> English (deterministic slot breakdown + literal English)
-ithkuil-translate "attulurjó llh cü afţalá" --to-en --offline
+# Reverse mode: New Ithkuil -> English (100% deterministic pure Python)
+ithkuil-translate "attulurjó llh cü afţalá" --to-en
 
-# Reverse mode with fluent English realization via Gemini
-ithkuil-translate "lo arţtulurjäktokmohó" --to-en --gemini
+# Reverse mode with optional LLM phrasing polish
+ithkuil-translate "lo arţtulurjäktokmohó" --to-en --gemini --llm-polish
 ```
 
 ## Running Tests

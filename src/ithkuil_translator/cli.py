@@ -173,7 +173,12 @@ def main(argv: list[str] | None = None) -> int:
         "--decode",
         dest="to_en",
         action="store_true",
-        help="Reverse mode: translate/decompile New Ithkuil (Ithkuil IV) back into English",
+        help="Reverse mode: deterministically decompile New Ithkuil (Ithkuil IV) back into English",
+    )
+    ap.add_argument(
+        "--llm-polish",
+        action="store_true",
+        help="Optional for --to-en: polish deterministic English output using the selected LLM backend",
     )
     ap.add_argument("--json-only", action="store_true", help="Print only the Semantic Parser JSON plan")
 
@@ -191,19 +196,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.roots_json:
         load_roots_json(args.roots_json)
 
-    try:
-        parser, ctx = _build_parser_instance(args)
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
     compiler = MorphologicalCompiler()
 
     if args.to_en:
-        use_llm = args.gemini or args.backend in ("gemini", "ollama") or (
-            args.backend == "llamacpp" and args.llamacpp_url is not None
-        )
         try:
-            if use_llm:
+            if args.llm_polish:
+                parser, ctx = _build_parser_instance(args)
                 with ctx:
                     decoded = decompile_sentence(args.text, llm_parser=parser)
             else:
@@ -255,6 +253,12 @@ def main(argv: list[str] | None = None) -> int:
                 args.svg.write_text(svg_content, encoding="utf-8")
                 print(f"SVG script saved to: {args.svg}")
         return 0
+
+    try:
+        parser, ctx = _build_parser_instance(args)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
     with ctx:
         plan = _parse_with_sentence_split(parser, args.text)

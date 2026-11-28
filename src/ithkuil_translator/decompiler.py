@@ -276,6 +276,252 @@ def _apply_affixes_to_spec(
     return agency, intensity, polarity, temporal, extra
 
 
+_IRREGULAR_PAST_EN = {
+    "eat": "ate",
+    "drink": "drank",
+    "sleep": "slept",
+    "speak": "spoke",
+    "see": "saw",
+    "hear": "heard",
+    "think": "thought",
+    "know": "knew",
+    "understand": "understood",
+    "forget": "forgot",
+    "give": "gave",
+    "take": "took",
+    "buy": "bought",
+    "sell": "sold",
+    "make": "made",
+    "write": "wrote",
+    "go": "went",
+    "come": "came",
+    "run": "ran",
+    "find": "found",
+    "break": "broke",
+    "drop": "dropped",
+    "greet": "greeted",
+    "study": "studied",
+    "strike": "struck",
+}
+
+_STATIVE_ADJ_EN = {
+    "hunger": "hungry",
+    "thirst": "thirsty",
+    "healthiness": "healthy",
+    "adequacy": "adequate",
+    "fear": "afraid",
+    "regret": "regretful",
+    "sleep": "asleep",
+    "anger": "angry",
+    "joy": "joyful",
+    "surprise": "surprised",
+}
+
+
+def _clean_root_label(root_entry: RootEntry) -> str:
+    base = root_entry.gloss_en.split("/")[0].strip()
+    base = re.sub(r"^\d+\.\s*", "", base).lower()
+    if base.startswith("degree of "):
+        parts = [p.strip() for p in root_entry.gloss_en.lower().replace("degree of ", "").split("/")]
+        return parts[-1] if "adequacy" in parts else parts[0]
+    return base
+
+
+def _conjugate_past_en(verb: str) -> str:
+    if verb in _IRREGULAR_PAST_EN:
+        return _IRREGULAR_PAST_EN[verb]
+    if verb.endswith("e"):
+        return f"{verb}d"
+    if len(verb) >= 2 and verb.endswith("y") and verb[-2] not in "aeiou":
+        return f"{verb[:-1]}ied"
+    return f"{verb}ed"
+
+
+def _conjugate_ing_en(verb: str) -> str:
+    if verb.endswith("ie"):
+        return f"{verb[:-2]}ying"
+    if verb.endswith("e") and not verb.endswith("ee"):
+        return f"{verb[:-1]}ing"
+    return f"{verb}ing"
+
+
+def _be_form(subj: str, is_past: bool) -> str:
+    if is_past:
+        return "were" if subj in ("you", "we", "you all", "they") else "was"
+    if subj == "I":
+        return "am"
+    if subj in ("you", "we", "you all", "they"):
+        return "are"
+    return "is"
+
+
+def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
+    """Deterministically synthesize clean natural English for one DecompiledFormative.
+
+    Returns (clause_text, is_subordinate).
+    """
+    spec = item.spec
+    root_entry = item.root_entry
+    affixes = item.affixes
+
+    if root_entry.gloss_en.strip().lower() in _NUMBER_WORDS:
+        return item.literal_english, False
+
+    base = _clean_root_label(root_entry)
+    subj = _REFERENT_SUBJECT_EN.get(spec.referent, "") if spec.referent else ""
+    is_past = spec.temporal_context == "PAST"
+    is_future = spec.temporal_context == "FUTURE"
+    is_neg = spec.polarity == "NEGATIVE"
+    is_irg = spec.illocution == Illocution.IRG
+
+    # Greeting utterance ('salutation' dynamic verb without past/negation)
+    if base == "salutation" and spec.function == Function.DYN and not is_neg and not is_past:
+        if spec.emotion_valence == EmotionValence.JOY:
+            text = "Greetings joyfully!"
+        elif subj:
+            text = f"Greetings to {subj}!"
+        else:
+            text = "Greetings!"
+        return text, False
+
+    # Special WH-inquiry for "How are you?" (2m + healthiness/adequacy + IRG)
+    if is_irg and spec.referent == "2m" and any(k in root_entry.gloss_en.lower() for k in ("healthiness", "adequacy")):
+        if "healthiness" in root_entry.gloss_en.lower():
+            return "How are you?", False
+        return "How adequate are you?", False
+
+    advs: list[str] = []
+    if spec.evidentiality == Evidentiality.HEARSAY:
+        advs.append("reportedly")
+    elif spec.evidentiality == Evidentiality.INFERENCE:
+        advs.append("apparently")
+    if spec.mood == Mood.ASR:
+        advs.append("certainly")
+    elif spec.mood == Mood.DUB:
+        advs.append("perhaps")
+    if spec.agency_intent == AgencyIntent.ACCIDENTAL:
+        advs.append("accidentally")
+    elif spec.agency_intent == AgencyIntent.DELIBERATE and base != "salutation":
+        advs.append("deliberately")
+    elif spec.agency_intent == AgencyIntent.FORCED:
+        advs.append("was forced to")
+
+    deg = ""
+    if spec.intensity == "EXTREME":
+        deg = "extremely "
+    elif spec.intensity == "HIGH":
+        deg = "very "
+    elif spec.intensity == "LOW":
+        deg = "slightly "
+
+    affix_notes = [
+        aff.meaning.split(";")[0].split("/")[0].strip()
+        for aff in affixes
+        if aff.abbr in ("FRQ", "TME", "TD1", "TD2")
+    ]
+
+    subj_display = subj or "one"
+    prefix_cond = "if " if spec.mood == Mood.SUB else ""
+
+    if spec.function == Function.STA or spec.part_of_speech == PartOfSpeech.NOUN:
+        pred = _STATIVE_ADJ_EN.get(base, base)
+        if pred == "adequacy":
+            pred = "adequate"
+        be = _be_form(subj_display, is_past)
+        neg_tok = " not" if is_neg else ""
+        if is_irg:
+            core_en = f"{be} {subj_display}{neg_tok} {deg}{pred}?"
+        elif is_future:
+            core_en = f"{subj_display} will{' not' if is_neg else ''} be {deg}{pred}"
+        else:
+            adv_str = (" " + " ".join(advs)) if advs else ""
+            core_en = f"{subj_display} {be}{neg_tok}{adv_str} {deg}{pred}"
+    else:
+        verb = "greet" if base == "salutation" else base
+        adv_str = (" ".join(advs) + " ") if advs else ""
+        if is_irg:
+            if spec.aspect in (Aspect.PRG, Aspect.CNT):
+                be = _be_form(subj_display, is_past)
+                still = "still " if spec.aspect == Aspect.CNT else ""
+                core_en = f"{be} {subj_display} {still}{_conjugate_ing_en(verb)}?"
+            elif is_past:
+                core_en = f"did {subj_display} {adv_str}{verb}?"
+            else:
+                aux = "does" if subj_display in ("he/she", "it", "one") else "do"
+                core_en = f"{aux} {subj_display} {adv_str}{verb}?"
+        elif is_neg:
+            aux = "didn't" if is_past else ("won't" if is_future else ("doesn't" if subj_display in ("he/she", "it", "one") else "don't"))
+            core_en = f"{subj_display} {aux} {adv_str}{verb}"
+        elif is_future:
+            core_en = f"{subj_display} will {adv_str}{verb}"
+        elif spec.aspect == Aspect.PRG:
+            be = _be_form(subj_display, is_past)
+            core_en = f"{subj_display} {be} {adv_str}{_conjugate_ing_en(verb)}"
+        elif spec.aspect == Aspect.CNT:
+            core_en = f"{subj_display} {adv_str}kept {_conjugate_ing_en(verb)}" if is_past else f"{subj_display} {adv_str}keeps {_conjugate_ing_en(verb)}"
+        elif spec.aspect == Aspect.ICP:
+            core_en = f"{subj_display} {adv_str}began to {verb}" if is_past else f"{subj_display} {adv_str}begins to {verb}"
+        elif spec.aspect == Aspect.CSS:
+            core_en = f"{subj_display} {adv_str}stopped {_conjugate_ing_en(verb)}"
+        elif spec.aspect == Aspect.HAB:
+            v_form = _conjugate_past_en(verb) if is_past else verb
+            core_en = f"{subj_display} {adv_str}repeatedly {v_form}"
+        elif is_past:
+            core_en = f"{subj_display} {adv_str}{_conjugate_past_en(verb)}"
+        else:
+            core_en = f"{subj_display} {adv_str}{verb}"
+
+        if deg:
+            core_en = f"{core_en} ({deg.strip()})"
+
+    if affix_notes:
+        core_en = f"{core_en} ({', '.join(affix_notes)})"
+    if spec.emotion_valence != EmotionValence.NEUTRAL:
+        emo_map = {
+            EmotionValence.JOY: "joyfully",
+            EmotionValence.REGRET: "unfortunately",
+            EmotionValence.SURPRISE: "surprisingly",
+            EmotionValence.ANGER: "angrily",
+            EmotionValence.FEAR: "fearfully",
+        }
+        core_en = f"{core_en} ({emo_map[spec.emotion_valence]})"
+
+    if prefix_cond:
+        core_en = f"{prefix_cond}{core_en}"
+
+    if spec.case == Case.RSN:
+        return f"because {core_en}", True
+    if spec.case == Case.EFF and not is_irg:
+        return f"because {core_en}" if is_neg or is_past else core_en, is_neg or is_past
+    return core_en, False
+
+
+def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
+    """Assemble deterministic natural English sentences from decompiled formatives."""
+    if not decoded:
+        return ""
+    if all(d.root_entry.gloss_en.strip().lower() in _NUMBER_WORDS for d in decoded):
+        return " ".join(d.literal_english for d in decoded)
+
+    out_parts: list[str] = []
+    for item in decoded:
+        clause, is_sub = _render_natural_clause(item)
+        if not out_parts:
+            out_parts.append(clause[0].upper() + clause[1:])
+        elif is_sub:
+            prev = out_parts[-1].rstrip(".!?")
+            out_parts[-1] = f"{prev}, {clause}"
+        else:
+            prev = out_parts[-1]
+            if not prev.endswith((".", "!", "?")):
+                out_parts[-1] = f"{prev}."
+            out_parts.append(clause[0].upper() + clause[1:])
+
+    if out_parts and not out_parts[-1].endswith((".", "!", "?")):
+        out_parts[-1] += "."
+    return " ".join(out_parts)
+
+
 def _render_english_clause(
     root_entry: RootEntry,
     spec: Formative,
@@ -595,10 +841,10 @@ def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSe
         decoded.append(decompile_formative(word_tok, referent_token=ref_tok, bias_token=bias_tok))
 
     literal = "; ".join(d.literal_english for d in decoded)
-    natural = literal
-    notes: str | None = None
+    natural = _render_natural_english_python(decoded)
+    notes: str | None = "Deterministic rule-based New Ithkuil -> English synthesis"
 
-    # Optional fluent English realization using an active LLM parser backend
+    # Optional fluent English realization only when an explicit LLM parser is passed
     if llm_parser is not None and hasattr(llm_parser, "_chat_json"):
         payload = [
             {

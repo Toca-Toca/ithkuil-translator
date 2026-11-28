@@ -625,13 +625,21 @@ def test_decompiler_numbers_zero_to_hundred():
 
 
 def test_cli_to_en_offline_and_mock_gemini(capsys):
-    """CLI --to-en works offline deterministically and with --gemini fluent synthesis."""
-    rc = cli_main(["attulurjó llh cü afţalá", "--to-en", "--offline"])
+    """CLI --to-en is 100% deterministic pure Python by default and supports optional --llm-polish."""
+    rc = cli_main(["attulurjó llh cü afţalá", "--to-en"])
     assert rc == 0
     out = capsys.readouterr().out
     assert "NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION" in out
+    assert "Greetings joyfully! You are adequate." in out
     assert "Slot III (Cr - Root): tt" in out
 
+    # Passing --gemini without --llm-polish stays 100% deterministic Python (no LLM call)
+    rc_det = cli_main(["attuló cü ažfaleí", "--to-en", "--gemini"])
+    assert rc_det == 0
+    out_det = capsys.readouterr().out
+    assert "Greetings! How are you?" in out_det
+
+    # Explicit --llm-polish uses the selected LLM backend
     mock_resp = MagicMock()
     mock_resp.read.return_value = json.dumps(
         {"choices": [{"message": {"content": json.dumps({"english": "Hi! How are you doing?", "notes": "Joyful greeting"})}}]}
@@ -640,7 +648,7 @@ def test_cli_to_en_offline_and_mock_gemini(capsys):
     mock_resp.__exit__.return_value = False
 
     with patch("ithkuil_translator.parser.urllib.request.urlopen", return_value=mock_resp):
-        rc2 = cli_main(["attulurjó llh cü afţalá", "--to-en", "--gemini", "--api-key", "test-key"])
+        rc2 = cli_main(["attulurjó llh cü afţalá", "--to-en", "--gemini", "--llm-polish", "--api-key", "test-key"])
     assert rc2 == 0
     out2 = capsys.readouterr().out
     assert "Hi! How are you doing?" in out2
