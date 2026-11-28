@@ -21,7 +21,53 @@ from .parser import (
     SemanticParser,
     save_gemini_api_key,
 )
-from .svg_script import render_sentence_png, render_sentence_svg
+from .svg_script import (
+    has_official_script_renderer,
+    render_official_script_png,
+    render_official_script_svg,
+    render_sentence_png,
+    render_sentence_svg,
+)
+
+
+def _export_script_file(
+    out_path: Path,
+    ithkuil_text: str,
+    compiled_list: list,
+    title: str | None = None,
+    script_style: str = "auto",
+    handwritten: bool = False,
+) -> None:
+    """Write either an .svg or .png Ithkuil script image using the selected renderer."""
+    use_official = script_style == "official" or (
+        script_style == "auto" and has_official_script_renderer()
+    )
+    is_png = out_path.suffix.lower() == ".png"
+
+    if use_official:
+        try:
+            if is_png:
+                render_official_script_png(ithkuil_text, out_path, title=title, handwritten=handwritten)
+                print(f"PNG script saved to: {out_path}")
+            else:
+                svg_content = render_official_script_svg(ithkuil_text, title=title, handwritten=handwritten)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(svg_content, encoding="utf-8")
+                print(f"SVG script saved to: {out_path}")
+            return
+        except Exception as exc:
+            if script_style == "official":
+                raise
+            print(f"[Script Warning] Official renderer fallback to schematic grid ({exc})", file=sys.stderr)
+
+    if is_png:
+        render_sentence_png(compiled_list, out_path, title=title)
+        print(f"PNG script saved to: {out_path}")
+    else:
+        svg_content = render_sentence_svg(compiled_list, title=title)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(svg_content, encoding="utf-8")
+        print(f"SVG script saved to: {out_path}")
 
 
 def _build_parser_instance(args: argparse.Namespace):
@@ -163,6 +209,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Save rendered script (.svg or .png) to file path",
     )
     ap.add_argument(
+        "--script-style",
+        choices=["auto", "official", "grid"],
+        default="auto",
+        help="Script rendering style: 'official' (@zsnout calligraphic + guide lines), 'grid' (schematic), or 'auto' (default)",
+    )
+    ap.add_argument(
+        "--handwritten",
+        action="store_true",
+        help="Render official @zsnout script in handwritten calligraphic mode",
+    )
+    ap.add_argument(
         "--roots-json",
         type=Path,
         default=None,
@@ -248,14 +305,14 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.svg:
             compiled_for_svg = [compiler.compile_formative(f.spec) for f in decoded.formatives]
-            if args.svg.suffix.lower() == ".png":
-                render_sentence_png(compiled_for_svg, args.svg, title=decoded.natural_english)
-                print(f"PNG script saved to: {args.svg}")
-            else:
-                svg_content = render_sentence_svg(compiled_for_svg, title=decoded.natural_english)
-                args.svg.parent.mkdir(parents=True, exist_ok=True)
-                args.svg.write_text(svg_content, encoding="utf-8")
-                print(f"SVG script saved to: {args.svg}")
+            _export_script_file(
+                args.svg,
+                args.text,
+                compiled_for_svg,
+                title=decoded.natural_english,
+                script_style=args.script_style,
+                handwritten=args.handwritten,
+            )
         return 0
 
     try:
@@ -295,14 +352,15 @@ def main(argv: list[str] | None = None) -> int:
         print()
 
     if args.svg:
-        if args.svg.suffix.lower() == ".png":
-            render_sentence_png(compiled, args.svg, title=args.text)
-            print(f"PNG script saved to: {args.svg}")
-        else:
-            svg_content = render_sentence_svg(compiled, title=args.text)
-            args.svg.parent.mkdir(parents=True, exist_ok=True)
-            args.svg.write_text(svg_content, encoding="utf-8")
-            print(f"SVG script saved to: {args.svg}")
+        ithkuil_sentence = " ".join(c.full_phrase for c in compiled)
+        _export_script_file(
+            args.svg,
+            ithkuil_sentence,
+            compiled,
+            title=args.text,
+            script_style=args.script_style,
+            handwritten=args.handwritten,
+        )
 
     return 0
 

@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import hashlib
 from html import escape
+import json
 import math
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import textwrap
+import xml.etree.ElementTree as ET
 
 from .morphology import CompiledFormative
 from .schemas import (
@@ -392,3 +397,302 @@ def render_sentence_png(
     target.parent.mkdir(parents=True, exist_ok=True)
     img.save(target, format="PNG")
     return target
+
+
+_VALIDATOR_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "tools" / "zsnout-validator" / "validate.mjs"
+_SVG_TOKEN_RE = re.compile(r"[a-zA-Z]|[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?")
+_TRANSLATE_RE = re.compile(r"translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)")
+
+
+def has_official_script_renderer() -> bool:
+    """Return True if Node.js and the bundled @zsnout/ithkuil script module are available."""
+    return bool(
+        shutil.which("node")
+        and _VALIDATOR_SCRIPT_PATH.is_file()
+        and (_VALIDATOR_SCRIPT_PATH.parent / "node_modules" / "@zsnout" / "ithkuil").exists()
+    )
+
+
+def render_official_script_svg(
+    ithkuil_text: str,
+    title: str | None = None,
+    handwritten: bool = False,
+) -> str:
+    """Render New Ithkuil text into calligraphic ruled SVG via @zsnout/ithkuil/script."""
+    if not ithkuil_text.strip():
+        raise ValueError("Cannot render official Ithkuil script for empty text.")
+    if not has_official_script_renderer():
+        raise RuntimeError(
+            "Node.js and tools/zsnout-validator/@zsnout/ithkuil are required for official calligraphic rendering."
+        )
+
+    cmd = ["node", str(_VALIDATOR_SCRIPT_PATH), "--script", ithkuil_text.strip(), "--include-svg"]
+    if handwritten:
+        cmd.append("--handwritten")
+    if title:
+        cmd.extend(["--title", title])
+
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=25,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"@zsnout/ithkuil script renderer failed: {proc.stderr.strip() or proc.stdout.strip()}")
+
+    payload = json.loads(proc.stdout)
+    svg = payload.get("svg")
+    if not payload.get("ok") or not svg:
+        raise RuntimeError(f"Unexpected output from @zsnout/ithkuil script renderer: {proc.stdout[:200]}")
+    return svg
+
+
+def _parse_svg_subpaths(d: str) -> list[list[tuple[float, float]]]:
+    """Convert SVG path commands (M/L/H/V/Q/C/Z) into sampled polygon subpaths."""
+    tokens = _SVG_TOKEN_RE.findall(d)
+    subpaths: list[list[tuple[float, float]]] = []
+    current: list[tuple[float, float]] = []
+    i = 0
+    cmd = ""
+    cx = cy = 0.0
+    sx = sy = 0.0
+
+    def is_num(idx: int) -> bool:
+        return idx < len(tokens) and not tokens[idx].isalpha()
+
+    while i < len(tokens):
+        if tokens[i].isalpha():
+            cmd = tokens[i]
+            i += 1
+            if cmd in ("z", "Z"):
+                if current:
+                    current.append((sx, sy))
+                    subpaths.append(current)
+                    current = []
+                cx, cy = sx, sy
+                continue
+        if not cmd:
+            i += 1
+            continue
+
+        if cmd in ("M", "L"):
+            while is_num(i) and is_num(i + 1):
+                cx = float(tokens[i])
+                cy = float(tokens[i + 1])
+                i += 2
+                if cmd == "M":
+                    if current:
+                        subpaths.append(current)
+                    sx, sy = cx, cy
+                    current = [(cx, cy)]
+                    cmd = "L"
+                else:
+                    current.append((cx, cy))
+        elif cmd in ("m", "l"):
+            while is_num(i) and is_num(i + 1):
+                cx += float(tokens[i])
+                cy += float(tokens[i + 1])
+                i += 2
+                if cmd == "m":
+                    if current:
+                        subpaths.append(current)
+                    sx, sy = cx, cy
+                    current = [(cx, cy)]
+                    cmd = "l"
+                else:
+                    current.append((cx, cy))
+        elif cmd == "H":
+            while is_num(i):
+                cx = float(tokens[i])
+                i += 1
+                current.append((cx, cy))
+        elif cmd == "h":
+            while is_num(i):
+                cx += float(tokens[i])
+                i += 1
+                current.append((cx, cy))
+        elif cmd == "V":
+            while is_num(i):
+                cy = float(tokens[i])
+                i += 1
+                current.append((cx, cy))
+        elif cmd == "v":
+            while is_num(i):
+                cy += float(tokens[i])
+                i += 1
+                current.append((cx, cy))
+        elif cmd in ("Q", "q"):
+            while is_num(i) and is_num(i + 3):
+                x0, y0 = cx, cy
+                x1 = float(tokens[i])
+                y1 = float(tokens[i + 1])
+                x2 = float(tokens[i + 2])
+                y2 = float(tokens[i + 3])
+                i += 4
+                if cmd == "q":
+                    x1, y1 = x0 + x1, y0 + y1
+                    x2, y2 = x0 + x2, y0 + y2
+                steps = 12
+                for step in range(1, steps + 1):
+                    t = step / steps
+                    mt = 1.0 - t
+                    current.append((
+                        mt * mt * x0 + 2.0 * mt * t * x1 + t * t * x2,
+                        mt * mt * y0 + 2.0 * mt * t * y1 + t * t * y2,
+                    ))
+                cx, cy = x2, y2
+        elif cmd in ("C", "c"):
+            while is_num(i) and is_num(i + 5):
+                x0, y0 = cx, cy
+                x1, y1 = float(tokens[i]), float(tokens[i + 1])
+                x2, y2 = float(tokens[i + 2]), float(tokens[i + 3])
+                x3, y3 = float(tokens[i + 4]), float(tokens[i + 5])
+                i += 6
+                if cmd == "c":
+                    x1, y1 = x0 + x1, y0 + y1
+                    x2, y2 = x0 + x2, y0 + y2
+                    x3, y3 = x0 + x3, y0 + y3
+                steps = 14
+                for step in range(1, steps + 1):
+                    t = step / steps
+                    mt = 1.0 - t
+                    current.append((
+                        mt**3 * x0 + 3 * mt**2 * t * x1 + 3 * mt * t**2 * x2 + t**3 * x3,
+                        mt**3 * y0 + 3 * mt**2 * t * y1 + 3 * mt * t**2 * y2 + t**3 * y3,
+                    ))
+                cx, cy = x3, y3
+        else:
+            i += 1
+
+    if current:
+        subpaths.append(current)
+    return [sp for sp in subpaths if len(sp) >= 2]
+
+
+def _point_in_poly(pt: tuple[float, float], poly: list[tuple[float, float]]) -> bool:
+    x, y = pt
+    inside = False
+    n = len(poly)
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _rasterize_svg_to_png(svg_content: str, out_path: str | Path) -> Path:
+    """Rasterize the generated calligraphic SVG cleanly into an anti-aliased PNG."""
+    from PIL import Image, ImageDraw
+
+    root = ET.fromstring(svg_content)
+    vb_parts = [float(v) for v in (root.attrib.get("viewBox") or "0 0 1000 240").split()]
+    vx, vy, vw, vh = vb_parts if len(vb_parts) == 4 else (0.0, 0.0, 1000.0, 240.0)
+
+    target_w = max(960, min(2800, round(vw * 2.0)))
+    px_scale = target_w / max(vw, 1.0)
+    target_h = max(320, round(vh * px_scale))
+    ss = 2  # 2x supersampling for crisp Bezier anti-aliasing
+
+    img = Image.new("RGB", (target_w * ss, target_h * ss), "#ffffff")
+    draw = ImageDraw.Draw(img)
+
+    def map_pt(x: float, y: float, ox: float, oy: float) -> tuple[float, float]:
+        return ((x + ox - vx) * px_scale * ss, (y + oy - vy) * px_scale * ss)
+
+    def render_node(
+        node: ET.Element,
+        ox: float,
+        oy: float,
+        inherited_fill: str,
+        inherited_stroke: str | None,
+        inherited_sw: float,
+    ) -> None:
+        tag = node.tag.split("}")[-1]
+        tr = node.attrib.get("transform", "")
+        tm = _TRANSLATE_RE.search(tr)
+        if tm:
+            ox += float(tm.group(1) or 0.0)
+            oy += float(tm.group(2) or 0.0)
+        fill = node.attrib.get("fill") or inherited_fill
+        stroke = node.attrib.get("stroke") or inherited_stroke
+        sw_val = float(node.attrib.get("stroke-width") or inherited_sw)
+
+        if tag == "line":
+            x1 = float(node.attrib.get("x1", 0))
+            y1 = float(node.attrib.get("y1", 0))
+            x2 = float(node.attrib.get("x2", 0))
+            y2 = float(node.attrib.get("y2", 0))
+            line_stroke = node.attrib.get("stroke", "#cbd5e1")
+            sw = float(node.attrib.get("stroke-width", 1.0))
+            draw.line([map_pt(x1, y1, ox, oy), map_pt(x2, y2, ox, oy)], fill=line_stroke, width=max(1, round(sw * px_scale * ss)))
+        elif tag == "circle":
+            cx = float(node.attrib.get("cx", 0))
+            cy = float(node.attrib.get("cy", 0))
+            r = float(node.attrib.get("r", 1))
+            p0 = map_pt(cx - r, cy - r, ox, oy)
+            p1 = map_pt(cx + r, cy + r, ox, oy)
+            circle_fill = fill if (fill and fill != "none") else (stroke or "#0f172a")
+            draw.ellipse([p0[0], p0[1], p1[0], p1[1]], fill=circle_fill)
+        elif tag == "path" and node.attrib.get("d"):
+            subpaths = _parse_svg_subpaths(node.attrib["d"])
+            if fill == "none" and stroke:
+                px_w = max(2, round(sw_val * px_scale * ss))
+                cap_r = px_w / 2.0
+                for sp in subpaths:
+                    pts = [map_pt(px, py, ox, oy) for px, py in sp]
+                    if len(pts) >= 2:
+                        draw.line(pts, fill=stroke, width=px_w, joint="curve")
+                        for ep in (pts[0], pts[-1]):
+                            draw.ellipse([ep[0] - cap_r, ep[1] - cap_r, ep[0] + cap_r, ep[1] + cap_r], fill=stroke)
+            else:
+                # Punch inner holes cleanly by counting how many outer subpaths contain each contour
+                closed_paths = [sp for sp in subpaths if len(sp) >= 3]
+                for idx, sp in enumerate(closed_paths):
+                    sample = sp[0]
+                    nesting = sum(1 for jdx, other in enumerate(closed_paths) if jdx != idx and _point_in_poly(sample, other))
+                    poly_pts = [map_pt(px, py, ox, oy) for px, py in sp]
+                    poly_fill = "#ffffff" if (nesting % 2 == 1) else (fill if fill != "none" else "#0f172a")
+                    draw.polygon(poly_pts, fill=poly_fill)
+        elif tag == "text":
+            text_val = "".join(node.itertext()).strip()
+            if text_val:
+                tx = float(node.attrib.get("x", 0))
+                ty = float(node.attrib.get("y", 0))
+                fs = float(node.attrib.get("font-size", 14))
+                bold = node.attrib.get("font-weight") in ("600", "700", "bold")
+                font_names = ("arialbd.ttf", "DejaVuSans-Bold.ttf") if bold else ("arial.ttf", "DejaVuSans.ttf")
+                font = _load_font(font_names, max(14, round(fs * px_scale * ss)))
+                text_anchor = node.attrib.get("text-anchor", "start")
+                pil_anchor = "ma" if text_anchor == "middle" else "la"
+                # SVG y is text baseline; adjust upward slightly for Pillow top-baseline anchor
+                px, py = map_pt(tx, ty - fs * 0.78, ox, oy)
+                text_fill = fill if (fill and fill != "none") else "#334155"
+                draw.text((px, py), text_val, fill=text_fill, font=font, anchor=pil_anchor)
+
+        for child in node:
+            render_node(child, ox, oy, fill, stroke, sw_val)
+
+    render_node(root, 0.0, 0.0, "#0f172a", None, 1.0)
+
+    final_img = img.resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
+    target = Path(out_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    final_img.save(target, format="PNG")
+    return target
+
+
+def render_official_script_png(
+    ithkuil_text: str,
+    out_path: str | Path,
+    title: str | None = None,
+    handwritten: bool = False,
+) -> Path:
+    """Render New Ithkuil calligraphic script with horizontal guide lines directly to PNG."""
+    svg_content = render_official_script_svg(ithkuil_text, title=title, handwritten=handwritten)
+    return _rasterize_svg_to_png(svg_content, out_path)

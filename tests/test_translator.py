@@ -984,6 +984,45 @@ def test_zsnout_oracle_validation_and_script(tmp_path: Path):
     assert "<svg" in svg_out.read_text(encoding="utf-8")
 
 
+def test_official_ruled_script_svg_png_and_cli(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from ithkuil_translator.svg_script import (
+        has_official_script_renderer,
+        render_official_script_png,
+        render_official_script_svg,
+    )
+
+    if not has_official_script_renderer():
+        pytest.skip("Node.js + @zsnout/ithkuil not available")
+
+    ithkuil_phrase = "arala amţtalai ačulörá amţtala aralai"
+    svg_text = render_official_script_svg(ithkuil_phrase, title="Absence of evidence")
+    assert 'y1="-35"' in svg_text and 'y1="0"' in svg_text and 'y1="35"' in svg_text
+    assert "<path" in svg_text
+    assert "Absence of evidence" in svg_text
+
+    png_std = tmp_path / "std.png"
+    png_hw = tmp_path / "hw.png"
+    render_official_script_png(ithkuil_phrase, png_std, title="Standard")
+    render_official_script_png(ithkuil_phrase, png_hw, title="Handwritten", handwritten=True)
+    assert png_std.exists() and png_std.stat().st_size > 5000
+    assert png_hw.exists() and png_hw.stat().st_size > 5000
+    with Image.open(png_std) as im:
+        assert im.width >= 960 and im.height >= 320
+
+    cli_svg = tmp_path / "cli_out.svg"
+    cli_grid = tmp_path / "cli_grid.svg"
+    rc1 = cli_main([ithkuil_phrase, "--to-en", "--svg", str(cli_svg)])
+    rc2 = cli_main(["I study.", "--offline", "--script-style", "grid", "--svg", str(cli_grid)])
+    assert rc1 == 0 and rc2 == 0
+    assert 'y1="0"' in cli_svg.read_text(encoding="utf-8")
+    grid_svg = cli_grid.read_text(encoding="utf-8")
+    assert 'y1="-35"' not in grid_svg
+    assert "arţtuló" in grid_svg
+
+
+
 
 
 

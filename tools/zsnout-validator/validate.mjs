@@ -6,13 +6,136 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+function parseSvgPathBounds(d) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const expand = (x, y) => {
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  };
+  const tokens = d.match(/[a-zA-Z]|[-+]?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
+  let i = 0;
+  let cmd = '';
+  let cx = 0, cy = 0;
+  let sx = 0, sy = 0;
+  const isNum = (tok) => tok !== undefined && !/^[a-zA-Z]$/.test(tok);
+
+  while (i < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[i])) {
+      cmd = tokens[i++];
+      if (cmd === 'z' || cmd === 'Z') {
+        cx = sx;
+        cy = sy;
+        continue;
+      }
+    }
+    if (!cmd) {
+      i++;
+      continue;
+    }
+    if (cmd === 'M' || cmd === 'L') {
+      while (isNum(tokens[i]) && isNum(tokens[i + 1])) {
+        cx = parseFloat(tokens[i++]);
+        cy = parseFloat(tokens[i++]);
+        expand(cx, cy);
+        if (cmd === 'M') {
+          sx = cx;
+          sy = cy;
+          cmd = 'L';
+        }
+      }
+    } else if (cmd === 'm' || cmd === 'l') {
+      while (isNum(tokens[i]) && isNum(tokens[i + 1])) {
+        cx += parseFloat(tokens[i++]);
+        cy += parseFloat(tokens[i++]);
+        expand(cx, cy);
+        if (cmd === 'm') {
+          sx = cx;
+          sy = cy;
+          cmd = 'l';
+        }
+      }
+    } else if (cmd === 'H') {
+      while (isNum(tokens[i])) {
+        cx = parseFloat(tokens[i++]);
+        expand(cx, cy);
+      }
+    } else if (cmd === 'h') {
+      while (isNum(tokens[i])) {
+        cx += parseFloat(tokens[i++]);
+        expand(cx, cy);
+      }
+    } else if (cmd === 'V') {
+      while (isNum(tokens[i])) {
+        cy = parseFloat(tokens[i++]);
+        expand(cx, cy);
+      }
+    } else if (cmd === 'v') {
+      while (isNum(tokens[i])) {
+        cy += parseFloat(tokens[i++]);
+        expand(cx, cy);
+      }
+    } else if (cmd === 'Q') {
+      while (isNum(tokens[i]) && isNum(tokens[i + 3])) {
+        const x1 = parseFloat(tokens[i++]), y1 = parseFloat(tokens[i++]);
+        cx = parseFloat(tokens[i++]);
+        cy = parseFloat(tokens[i++]);
+        expand(x1, y1);
+        expand(cx, cy);
+      }
+    } else if (cmd === 'q') {
+      while (isNum(tokens[i]) && isNum(tokens[i + 3])) {
+        const dx1 = parseFloat(tokens[i++]), dy1 = parseFloat(tokens[i++]);
+        const dx = parseFloat(tokens[i++]), dy = parseFloat(tokens[i++]);
+        expand(cx + dx1, cy + dy1);
+        cx += dx;
+        cy += dy;
+        expand(cx, cy);
+      }
+    } else if (cmd === 'C') {
+      while (isNum(tokens[i]) && isNum(tokens[i + 5])) {
+        const x1 = parseFloat(tokens[i++]), y1 = parseFloat(tokens[i++]);
+        const x2 = parseFloat(tokens[i++]), y2 = parseFloat(tokens[i++]);
+        cx = parseFloat(tokens[i++]);
+        cy = parseFloat(tokens[i++]);
+        expand(x1, y1);
+        expand(x2, y2);
+        expand(cx, cy);
+      }
+    } else if (cmd === 'c') {
+      while (isNum(tokens[i]) && isNum(tokens[i + 5])) {
+        const dx1 = parseFloat(tokens[i++]), dy1 = parseFloat(tokens[i++]);
+        const dx2 = parseFloat(tokens[i++]), dy2 = parseFloat(tokens[i++]);
+        const dx = parseFloat(tokens[i++]), dy = parseFloat(tokens[i++]);
+        expand(cx + dx1, cy + dy1);
+        expand(cx + dx2, cy + dy2);
+        cx += dx;
+        cy += dy;
+        expand(cx, cy);
+      }
+    } else {
+      i++;
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
 class MockSvgNode {
   constructor(tag) {
     this.tag = tag;
     this.attrs = {};
     this.children = [];
     this.parentNode = null;
-    this.nextSibling = null;
+  }
+  get nextSibling() {
+    if (!this.parentNode) return null;
+    const idx = this.parentNode.children.indexOf(this);
+    return idx >= 0 && idx + 1 < this.parentNode.children.length
+      ? this.parentNode.children[idx + 1]
+      : null;
   }
   setAttribute(k, v) {
     if (v != null && v !== false) this.attrs[k] = String(v);
@@ -26,6 +149,7 @@ class MockSvgNode {
         this.append(...item);
       } else if (item != null) {
         if (typeof item === 'object') {
+          if (item.remove) item.remove();
           item.parentNode = this;
         }
         this.children.push(item);
@@ -36,8 +160,19 @@ class MockSvgNode {
     this.append(item);
     return item;
   }
-  insertBefore(item, _ref) {
-    this.append(item);
+  insertBefore(item, refNode) {
+    if (item && typeof item === 'object' && item.remove) {
+      item.remove();
+    }
+    if (item && typeof item === 'object') {
+      item.parentNode = this;
+    }
+    const idx = refNode ? this.children.indexOf(refNode) : -1;
+    if (idx >= 0) {
+      this.children.splice(idx, 0, item);
+    } else {
+      this.children.push(item);
+    }
     return item;
   }
   remove() {
@@ -102,10 +237,9 @@ class MockSvgNode {
     }
 
     if (this.attrs.d) {
-      const nums = this.attrs.d.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi) || [];
-      for (let i = 0; i + 1 < nums.length; i += 2) {
-        expand(parseFloat(nums[i]) + tx, parseFloat(nums[i + 1]) + ty);
-      }
+      const b = parseSvgPathBounds(this.attrs.d);
+      expand(b.minX + tx, b.minY + ty);
+      expand(b.maxX + tx, b.maxY + ty);
     }
     if (this.attrs.cx !== undefined && this.attrs.cy !== undefined) {
       const cx = parseFloat(this.attrs.cx) || 0;
@@ -126,7 +260,7 @@ class MockSvgNode {
     }
 
     if (!Number.isFinite(minX)) {
-      return { x: -20, y: -30, width: 40, height: 60 };
+      return { x: 0, y: -35, width: 0, height: 70 };
     }
     return { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
   }
@@ -223,42 +357,77 @@ function validateSentence(text) {
   };
 }
 
-function generateScriptSvg(text, outPath) {
-  const res = textToScript(text);
+function generateScriptSvg(text, outPath, options = {}) {
+  const handwritten = Boolean(options.handwritten);
+  const res = textToScript(text, { handwritten });
   if (!res.ok) {
     throw new Error(`textToScript failed: ${res.reason}`);
   }
-  const row = CharacterRow({ children: res.value, compact: true });
+  const row = CharacterRow({ children: res.value, compact: true, handwritten });
   const anchored = Anchor({ at: 'cc', children: row });
   const innerSvg = anchored.toSvgString ? anchored.toSvgString() : String(anchored);
 
-  let vx = -600;
-  let vy = -120;
-  let vw = 1200;
-  let vh = 240;
+  let vx = -500;
+  let vy = -95;
+  let vw = 1000;
+  let vh = 190;
   try {
     const box = getBBox(anchored);
     if (box && Number.isFinite(box.width) && box.width > 0) {
-      const pad = 32;
-      vx = box.x - pad;
-      vy = box.y - pad;
-      vw = box.width + pad * 2;
-      vh = box.height + pad * 2;
+      const padX = 56;
+      const padY = 42;
+      vx = box.x - padX;
+      vy = Math.min(-75, box.y - padY);
+      vw = box.width + padX * 2;
+      vh = Math.max(150, box.y + box.height + padY - vy);
     }
   } catch {
     // fallback default viewBox
   }
 
+  // Official zSnout calligraphic horizontal ruled guide lines (y = -70, -35, 0, +35, +70)
+  const guideYs = [-70, -35, 0, 35, 70];
+  const guideLines = guideYs
+    .map((gy) => `<line x1="${vx}" y1="${gy}" x2="${vx + vw}" y2="${gy}" stroke="${gy === 0 ? '#cbd5e1' : '#e2e8f0'}" stroke-width="${gy === 0 ? '1.1' : '0.85'}"/>`)
+    .join('\n  ');
+
+  const escapeXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const titleOffset = options.title ? 26 : 0;
+  const svgVy = vy - titleOffset;
+  const titleHeader = options.title
+    ? `<text x="${vx + vw / 2}" y="${svgVy + 18}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">${escapeXml(options.title)}</text>`
+    : '';
+
+  const romanizedCaption = options.caption !== false
+    ? `<text x="${vx + vw / 2}" y="${vy + vh - 10}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#475569">${escapeXml(text)}</text>`
+    : '';
+
+  const totalH = vh + titleOffset + (options.caption !== false ? 20 : 0);
+  const glyphGroupAttrs = handwritten
+    ? 'fill="none" stroke="#0f172a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"'
+    : 'fill="#0f172a"';
   const svgContent = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${Math.max(400, Math.round(vw * 1.4))}" height="${Math.max(180, Math.round(vh * 1.4))}">
-  <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#f8fafc"/>
-  <g fill="#0f172a">${innerSvg}</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${svgVy} ${vw} ${totalH}" width="${Math.max(480, Math.round(vw * 1.35))}" height="${Math.max(200, Math.round(totalH * 1.35))}">
+  <rect x="${vx}" y="${svgVy}" width="${vw}" height="${totalH}" fill="#ffffff"/>
+  ${titleHeader}
+  ${guideLines}
+  <g ${glyphGroupAttrs}>${innerSvg}</g>
+  ${romanizedCaption}
 </svg>`;
   if (outPath) {
     fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
     fs.writeFileSync(outPath, svgContent, 'utf8');
   }
-  return { ok: true, glyphs: res.value.length, outPath: outPath || null, svgPreview: svgContent.slice(0, 220) };
+  const result = {
+    ok: true,
+    glyphs: res.value.length,
+    outPath: outPath || null,
+    svgPreview: svgContent.slice(0, 240),
+  };
+  if (options.includeSvg) {
+    result.svg = svgContent;
+  }
+  return result;
 }
 
 const args = process.argv.slice(2);
@@ -267,7 +436,11 @@ if (modeIdx !== -1) {
   const text = args[modeIdx + 1] || '';
   const outIdx = args.indexOf('--out');
   const outPath = outIdx !== -1 ? args[outIdx + 1] : null;
-  console.log(JSON.stringify(generateScriptSvg(text, outPath), null, 2));
+  const titleIdx = args.indexOf('--title');
+  const title = titleIdx !== -1 ? args[titleIdx + 1] : null;
+  const handwritten = args.includes('--handwritten');
+  const includeSvg = args.includes('--include-svg');
+  console.log(JSON.stringify(generateScriptSvg(text, outPath, { handwritten, title, includeSvg }), null, 2));
 } else {
   const valIdx = args.indexOf('--validate');
   const text = valIdx !== -1 ? args[valIdx + 1] || '' : args.join(' ');
