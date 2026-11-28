@@ -564,6 +564,8 @@ def test_decompiler_greeting_and_roundtrip_morphology():
     assert dec.formatives[1].spec.referent_case == Case.DAT
     assert dec.formatives[1].root_entry.cr == "fţ"
     assert dec.formatives[1].spec.evidentiality == Evidentiality.EXPERIENTIAL
+    assert dec.formatives[1].spec.illocution.value == "ASR"
+    assert "?" not in dec.literal_english
 
     # Round-trip complex compiled sentences back through decompiler & re-compiler
     compiler = MorphologicalCompiler()

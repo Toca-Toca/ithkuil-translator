@@ -88,10 +88,12 @@ _REFERENT_SUBJECT_EN = {
 _REVERSE_ENGLISH_SYSTEM_PROMPT = """You are a New Ithkuil (Ithkuil IV) to English Translator.
 You will be given a deterministic morphological breakdown (decompiled Slots II-X, root glosses, affixes with exact degrees, referentials, illocution, aspect, mood, evidentiality, polarity, case, and literal clause drafts).
 Rules:
-1. Keep distinct sentences/utterances separate! For example, if one formative is a greeting ('salutation' + JOY) and the next has illocution='IRG' (a question about health/condition/adequacy of 'you'), render them as two natural sentences: "Hi! How are you?" (do NOT merge greetings and questions into one clause).
-2. Respect `illocution='IRG'` -> render as an English question ending in '?'.
-3. Note that `DLB.D9` ('deliberate') on a greeting or everyday verb simply indicates an intentional action — translate naturally ("Hi!" / "Hello!"), not awkwardly ("deliberately greeting").
-4. Do NOT invent concepts not grounded in the slots. Output ONLY valid JSON:
+1. Keep distinct speech acts or clauses as separate sentences when appropriate (e.g., a standalone greeting followed by a second clause).
+2. Follow `illocution` strictly:
+   - ONLY render a clause as a question ('?') when `illocution == 'IRG'`.
+   - When `illocution == 'ASR'`, NEVER turn it into a question — render it as a statement/declaration.
+3. Note that `DLB.D9` ('deliberate') on a greeting or everyday action simply indicates intentionality — translate naturally ("Hello!" / "Greetings!"), not awkwardly ("deliberately greeting").
+4. Do NOT invent concepts or illocutions not grounded in the slots. Output ONLY valid JSON:
 {"english": "string", "notes": "optional brief note or null"}"""
 
 
