@@ -74,7 +74,7 @@ def test_translation_plan_schema_validation():
 
 
 def test_english_lemmatizer_in_lexicon():
-    assert lookup_root("hungry").cr == "kt"
+    assert lookup_root("hungry").cr == "fn"
     assert not lookup_root("hungry").is_neologism
     assert not lookup_root("dropped").is_neologism
     assert not lookup_root("shattered").is_neologism
@@ -175,7 +175,7 @@ def test_morphological_compiler_slot_vii_and_referentials():
     assert compiled[0].referential.word == "lü"  # 1m + official DAT=ü
     assert "üţm" in compiled[0].word   # Official ITY.D8 (extreme intensity)
     assert compiled[1].referential.word == "lo"
-    assert "öräkt" in compiled[1].word  # Official NEG.D6 + TPP.D2 (negative + past)
+    assert ("öräkt" in compiled[1].word or "ôräkt" in compiled[1].word)  # Official NEG.D6 + TPP.D2 (antepenultimate framed)
 
 
 def test_svg_and_png_generators(tmp_path: Path):
@@ -366,7 +366,7 @@ def test_past_guardrail_aspect_cases_affixes_and_phonotactics():
     compiled = compiler.compile_plan(plan)
     assert compiled[0].slots["Slot VIII (VnCn - Aspect/Mood)"].startswith("∅")
     assert "uh" in compiled[1].word  # HAB Vn=u + FAC h
-    assert "arp" in compiled[1].word  # FRQ affix from affixes.json
+    assert ("arp" in compiled[1].word or "árp" in compiled[1].word)  # FRQ affix from affixes.json
 
     # Test CNT aspect (Vn=o) + extra_affixes with explicit degree (TME:D7 -> okm)
     cnt_spec = Formative(
@@ -410,10 +410,10 @@ def test_irregular_past_found_temporal():
 
 
 def test_listen_alias_resolves_to_official_root():
-    """'listen' must resolve via alias to 'hear' (official root Cr=kţ)."""
+    """'listen' must resolve via alias to 'hear' (official root Cr=c)."""
     entry = lookup_root("listen")
     assert not entry.is_neologism
-    assert entry.cr == "k\u0163", f"Expected Cr 'kţ' for 'listen', got: {entry.cr!r}"
+    assert entry.cr == "c", f"Expected Cr 'c' for 'listen', got: {entry.cr!r}"
 
 
 def test_tap_alias_resolves_to_official_root():
@@ -555,7 +555,7 @@ def test_decompiler_greeting_and_roundtrip_morphology():
     """New Ithkuil -> English decompiler accurately decodes slots, affixes, biases, and round-trips."""
     from ithkuil_translator.decompiler import decompile_sentence
 
-    dec = decompile_sentence("attulurjó llh cü afţalá")
+    dec = decompile_sentence("attulurjó gzz sü afţalá")
     assert len(dec.formatives) == 2
     assert dec.formatives[0].root_entry.cr == "tt"
     assert dec.formatives[0].spec.agency_intent == AgencyIntent.DELIBERATE
@@ -610,7 +610,7 @@ def test_decompiler_greeting_and_roundtrip_morphology():
         assert recompiled.full_phrase == orig.full_phrase
 
     # Verify primary roots resolve accurately for hungry / eat
-    dec_hungry = decompile_sentence("lü aktalüţmá lo ätļulöräktö́")
+    dec_hungry = decompile_sentence("lü afnalüţmá lo âtxulöräktö")
     assert "hungry" in dec_hungry.natural_english.lower()
     assert "didn't eat" in dec_hungry.natural_english.lower()
 
@@ -643,14 +643,14 @@ def test_neologism_no_collision_and_stative_verbs():
     assert lookup_root("call").cr == "dn"
     assert lookup_root("learn").cr == "rţt"
 
-    dec = decompile_sentence("lü adnalá co adnulurjó rü akţaloţmé llh")
+    dec = decompile_sentence("lü adnalá so adnulurjó zü acaloţmé gzz")
     assert "I am named." in dec.natural_english
     assert "It apparently sounds strongly (joyfully)." in dec.natural_english
 
 
 def test_cli_to_en_offline_and_mock_gemini(capsys):
     """CLI --to-en is 100% deterministic pure Python by default and supports optional --llm-polish."""
-    rc = cli_main(["attulurjó llh cü afţalá", "--to-en"])
+    rc = cli_main(["attulurjó gzz sü afţalá", "--to-en"])
     assert rc == 0
     out = capsys.readouterr().out
     assert "NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION" in out
@@ -658,7 +658,7 @@ def test_cli_to_en_offline_and_mock_gemini(capsys):
     assert "Slot III (Cr - Root): tt" in out
 
     # Passing --gemini without --llm-polish stays 100% deterministic Python (no LLM call)
-    rc_det = cli_main(["attuló cü ažfaleí", "--to-en", "--gemini"])
+    rc_det = cli_main(["attuló sü ažfaleí", "--to-en", "--gemini"])
     assert rc_det == 0
     out_det = capsys.readouterr().out
     assert "Greetings! How are you?" in out_det
@@ -672,7 +672,7 @@ def test_cli_to_en_offline_and_mock_gemini(capsys):
     mock_resp.__exit__.return_value = False
 
     with patch("ithkuil_translator.parser.urllib.request.urlopen", return_value=mock_resp):
-        rc2 = cli_main(["attulurjó llh cü afţalá", "--to-en", "--gemini", "--llm-polish", "--api-key", "test-key"])
+        rc2 = cli_main(["attulurjó gzz sü afţalá", "--to-en", "--gemini", "--llm-polish", "--api-key", "test-key"])
     assert rc2 == 0
     out2 = capsys.readouterr().out
     assert "Hi! How are you doing?" in out2
@@ -695,7 +695,7 @@ def test_interrogative_irg_vk_roundtrip():
     assert compiled.full_phrase.endswith("eí")
     assert "Vk:IRG" in compiled.slots["Slot IX (Vc/Vk - Case/Validation)"]
 
-    dec = decompile_sentence(f"attulurjó llh {compiled.full_phrase}")
+    dec = decompile_sentence(f"attulurjó gzz {compiled.full_phrase}")
     assert len(dec.formatives) == 2
     assert dec.formatives[0].spec.case == Case.ACT
     assert dec.formatives[1].spec.illocution == Illocution.IRG
@@ -756,7 +756,7 @@ def test_interest_curiosity_and_neologism_persistence():
     assert not root_interest.is_neologism
 
     # User's previous sentence with 'kg' and 'kvw' decompiles to natural English
-    dec = decompile_sentence("dü akgalüţmeí llh dü akvwalüţmäktá llh")
+    dec = decompile_sentence("lňü akgalüţmeí gzz lňü akvwalüţmäktá gzz")
     assert "interested" in dec.natural_english.lower()
     assert "cool" in dec.natural_english.lower()
 
@@ -773,24 +773,24 @@ def test_dual_referential_transitive_clauses():
     parser = OfflineHeuristicParser()
     compiler = MorphologicalCompiler()
 
-    # "I hate you" compiles to dual referentials: lü amžalá ca
+    # "I hate you" compiles to dual referentials: lü affxalá sa
     plan = parser.parse_plan("I hate you")
     assert plan.clauses[0].referent == "1m"
     assert plan.clauses[0].object_referent == "2m"
     compiled = compiler.compile_plan(plan)
     phrase = compiled[0].full_phrase
     assert "lü" in phrase
-    assert "ca" in phrase
-    assert "amžalá" in phrase
+    assert "sa" in phrase
+    assert "affxalá" in phrase
 
-    # Decompilation of "lü amžalá ca" produces "I hate you."
+    # Decompilation of "lü affxalá sa" produces "I hate you."
     dec = decompile_sentence(phrase)
     assert dec.formatives[0].spec.referent == "1m"
     assert dec.formatives[0].spec.object_referent == "2m"
     assert "I hate you" in dec.natural_english
 
-    # Decompilation of "lo apţularjäktó ro" produces "I accidentally broke it."
-    dec_broke = decompile_sentence("lo apţularjäktó ro")
+    # Decompilation of "lo asčularjäktó zo" produces "I accidentally broke it."
+    dec_broke = decompile_sentence("lo asčularjäktó zo")
     assert dec_broke.formatives[0].spec.referent == "1m"
     assert dec_broke.formatives[0].spec.object_referent == "3mi"
     assert "I accidentally broke it" in dec_broke.natural_english
@@ -908,6 +908,81 @@ def test_all_68_cases_switch_reference_and_case_frames():
     assert dec_con.formatives[0].spec.case == Case.CON
     assert dec_con.formatives[0].spec.is_framed is True
     assert "although" in dec_con.natural_english.lower()
+
+
+def test_zsnout_oracle_validation_and_script(tmp_path: Path):
+    """Compiled sentences must pass official @zsnout/ithkuil parser validation and SVG script rendering."""
+    import shutil
+    import subprocess
+
+    validator_dir = Path(__file__).resolve().parents[1] / "tools" / "zsnout-validator"
+    validate_js = validator_dir / "validate.mjs"
+    if not (shutil.which("node") and validate_js.exists() and (validator_dir / "node_modules" / "@zsnout" / "ithkuil").exists()):
+        pytest.skip("@zsnout/ithkuil validator not installed")
+
+    parser = OfflineHeuristicParser()
+    compiler = MorphologicalCompiler()
+
+    test_inputs = [
+        "I am extremely hungry because I didn't eat yesterday",
+        "I hate you",
+        "Hi, my name is Yanto, you can call me Tacco",
+    ]
+    for text in test_inputs:
+        plan = parser.parse_plan(text)
+        compiled = compiler.compile_plan(plan)
+        ithkuil_phrase = " ".join(c.full_phrase for c in compiled)
+        res = subprocess.run(
+            ["node", str(validate_js), "--validate", ithkuil_phrase],
+            cwd=str(validator_dir),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        )
+        data = json.loads(res.stdout)
+        assert data["ok"] is True, f"zSnout rejected '{ithkuil_phrase}': {data}"
+
+    # Verify official Case-Framed & Relational phrases also validate 100% in @zsnout/ithkuil
+    framed_spec = Formative(
+        root_concept="correct",
+        function=Function.DYN,
+        temporal_context="PAST",
+        referent="3ma",
+        referent_case=Case.ACT,
+        object_referent="3ob",
+        object_referent_case=Case.ACT,
+        is_framed=True,
+        case=Case.RLT,
+    )
+    framed_phrase = compiler.compile_formative(framed_spec).full_phrase
+    res_frm = subprocess.run(
+        ["node", str(validate_js), "--validate", framed_phrase],
+        cwd=str(validator_dir),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    frm_data = json.loads(res_frm.stdout)
+    assert frm_data["ok"] is True, f"zSnout rejected framed '{framed_phrase}': {frm_data}"
+
+    # Verify official @zsnout/ithkuil SVG calligraphy script generation
+    svg_out = tmp_path / "zsnout_script.svg"
+    res_svg = subprocess.run(
+        ["node", str(validate_js), "--script", "arala amţtalai ačulörá amţtala aralai", "--out", str(svg_out)],
+        cwd=str(validator_dir),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    svg_data = json.loads(res_svg.stdout)
+    assert svg_data["ok"] is True
+    assert svg_data["glyphs"] > 0
+    assert svg_out.exists()
+    assert "<svg" in svg_out.read_text(encoding="utf-8")
+
 
 
 

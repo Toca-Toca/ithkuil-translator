@@ -19,6 +19,7 @@ build/
 models/
 *.gguf
 data_raw/
+node_modules/
 
 # Scratch / ad-hoc generated outputs (keep examples/ tracked)
 /*.png

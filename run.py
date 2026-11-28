@@ -103,9 +103,40 @@ def run_batch(sentences: list[str], backend: str = "gemini", delay: float = 1.0)
                 pct = score * 100
                 status_icon = "🟢" if pct >= 80 else ("🟡" if pct >= 50 else "🔴")
 
+                # Validate against official @zsnout/ithkuil oracle if installed
+                zsnout_line = None
+                from pathlib import Path
+                import json
+                import shutil
+                import subprocess
+
+                validator_dir = Path(__file__).resolve().parent / "tools" / "zsnout-validator"
+                validate_js = validator_dir / "validate.mjs"
+                if shutil.which("node") and validate_js.exists() and (validator_dir / "node_modules").exists():
+                    try:
+                        z_res = subprocess.run(
+                            ["node", str(validate_js), "--validate", ithkuil_phrase],
+                            cwd=str(validator_dir),
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            timeout=10,
+                        )
+                        if z_res.returncode == 0:
+                            z_data = json.loads(z_res.stdout)
+                            z_icon = "✅" if z_data["ok"] else "⚠️"
+                            bad_words = [f"{w['word']} ({w['error']})" for w in z_data["words"] if not w["ok"]]
+                            zsnout_line = f"{z_icon} {z_data['valid_count']}/{z_data['total']} words valid"
+                            if bad_words:
+                                zsnout_line += f" | Invalid: {', '.join(bad_words)}"
+                    except Exception:
+                        pass
+
                 print(f"  Ithkuil   : {ithkuil_phrase} ({elapsed:.2f}s)")
                 print(f"  Back      : {dec.natural_english}")
                 print(f"  Retention : {status_icon} {pct:.0f}% ({len(matched)}/{len(matched)+len(missing)} concepts: {', '.join(matched) or 'none'})")
+                if zsnout_line:
+                    print(f"  zSnout    : {zsnout_line}")
                 if missing:
                     print(f"  Lost      : {', '.join(missing)}")
                 if plan.discourse_notes:

@@ -230,29 +230,29 @@ SLOT_IX_VC: dict[Case, str] = {
     Case.RSN: "ea",
 }
 
-# Slot X (Cb): Official Bias consonantal suffixes
+# Slot X (Cb): Official New Ithkuil IV Bias consonantal suffixes (verified vs @zsnout/ithkuil)
 SLOT_X_BIAS: dict[EmotionValence, str] = {
     EmotionValence.NEUTRAL: "",
-    EmotionValence.SURPRISE: "kšš",
-    EmotionValence.REGRET: "mmh",
-    EmotionValence.ANGER: "řř",
-    EmotionValence.JOY: "llh",
-    EmotionValence.FEAR: "žž",
+    EmotionValence.SURPRISE: "kll",  # RAC (Reactive: Wow! / Amazing!)
+    EmotionValence.REGRET: "mřř",    # DES (Desperative: I'm sorry/afraid...)
+    EmotionValence.ANGER: "pšš",     # IDG (Indignative: How dare...!?)
+    EmotionValence.JOY: "gzz",       # EUH (Euphoric: What bliss!)
+    EmotionValence.FEAR: "llč",      # TRP (Trepidative: Oh, no! [fear])
 }
 
 # Personal Referentials (Official New Ithkuil C1 consonantal roots + Switch-Reference Obv/Rdp)
 REFERENT_C1: dict[str, tuple[str, str]] = {
     "1m": ("l", "1m (I/me)"),
-    "2m": ("c", "2m (you)"),
+    "2m": ("s", "2m (you)"),
+    "2p": ("n", "2p (you all)"),
     "3ma": ("m", "3ma (he/she)"),
-    "3mi": ("r", "3mi (it)"),
-    "1p": ("d", "1p (we/us)"),
-    "2p": ("z", "2p (you all)"),
-    "3pa": ("n", "3pa (they/them)"),
+    "3pa": ("ň", "3pa (they/them)"),
+    "3mi": ("z", "3mi (it)"),
+    "3pi": ("ż", "3pi (those things)"),
+    "3mx": ("c", "3mx (mixed 3rd party)"),
+    "1p": ("lň", "1p (we/us)"),
     "3ob": ("ll", "Obv (other 3rd party)"),
     "3rdp": ("th", "Rdp (resumptive/earlier referent)"),
-    "3pi": ("ż", "3pi (those things)"),
-    "3mx": ("č", "Mx (mixed 3rd party)"),
 }
 
 _VOWELS = set("aeiouäëöüâêîôû")
@@ -394,14 +394,14 @@ def _find_syllable_spans(word: str) -> list[tuple[int, int]]:
 
 
 def _stress_nucleus(nuc: str) -> str:
-    """Apply acute stress accent to a vowel or falling diphthong nucleus."""
-    acute_single = {
+    """Apply official Sec. 1.3.1 stress diacritic (acute, or circumflex for diaeresis vowels)."""
+    stress_single = {
         "a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú",
-        "ä": "ä́", "ë": "ë́", "ö": "ö́", "ü": "ǘ",
+        "ä": "â", "ë": "ê", "ö": "ô", "ü": "û",
     }
     if len(nuc) == 2 and nuc in _FALLING_DIPHTHONGS:
-        return f"{nuc[0]}{acute_single.get(nuc[1], nuc[1])}"
-    return acute_single.get(nuc, nuc)
+        return f"{nuc[0]}{stress_single.get(nuc[1], nuc[1])}"
+    return stress_single.get(nuc, nuc)
 
 
 def _apply_stress_marker(
@@ -471,7 +471,10 @@ class MorphologicalCompiler:
         vxcs, vxcs_notes = _build_slot_vii(spec)
 
         vn = SLOT_VIII_VN_ASPECT[spec.aspect]
-        is_framed_verb = spec.part_of_speech == PartOfSpeech.VERB and spec.is_framed
+        is_framed_verb = spec.part_of_speech == PartOfSpeech.VERB and (
+            spec.is_framed
+            or (spec.illocution != Illocution.IRG and spec.case not in (Case.THM, Case.ACT, Case.ERG))
+        )
         # Official New Ithkuil rule: `h` (FAC/CCN) is elided when `Vn` is empty
         if is_framed_verb:
             if spec.case_scope == CaseScope.CCN and not vn:

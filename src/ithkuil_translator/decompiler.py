@@ -122,14 +122,27 @@ Rules:
 
 def _lookup_root_by_cr(cr: str) -> RootEntry:
     """Resolve an official Cr consonant cluster back to its primary RootEntry."""
-    if cr == "č":
-        if "equivalence" in ROOT_LEXICON:
-            return ROOT_LEXICON["equivalence"]
-        if "ie" in ROOT_LEXICON:
-            return ROOT_LEXICON["ie"]
-    if cr == "gš":
-        if "mistake" in ROOT_LEXICON:
-            return ROOT_LEXICON["mistake"]
+    _preferred = {
+        "č": ("equivalence", "ie"),
+        "cc": ("mistake",),
+        "fn": ("hunger",),
+        "tx": ("eat",),
+        "mz": ("remember",),
+        "ţt": ("know",),
+        "sč": ("break",),
+        "mj": ("drop",),
+        "rkw": ("love",),
+        "ffx": ("hate",),
+        "c": ("hear",),
+        "ż": ("see",),
+        "ddy": ("teach",),
+        "nţr": ("usefulness",),
+        "kvw": ("cold",),
+    }
+    if cr in _preferred:
+        for key in _preferred[cr]:
+            if key in ROOT_LEXICON:
+                return ROOT_LEXICON[key]
     for entry in ROOT_LEXICON.values():
         if entry.cr == cr:
             return entry
@@ -140,6 +153,7 @@ def _lookup_root_by_cr(cr: str) -> RootEntry:
 
 
 _CIRCUMFLEX_MAP = {"â": "ä", "ê": "ë", "î": "i", "ô": "ö", "û": "ü"}
+_DIAERESIS_FROM_BASE = {"a": "ä", "e": "ë", "o": "ö", "u": "ü"}
 
 
 def _strip_final_stress(word: str) -> tuple[str, str, PartOfSpeech, str, bool]:
@@ -156,6 +170,12 @@ def _strip_final_stress(word: str) -> tuple[str, str, PartOfSpeech, str, bool]:
         if ch == "\u0301":
             if clean_chars:
                 stressed_char_idx = len(clean_chars) - 1
+            i += 1
+            continue
+        if ch == "\u0302":
+            if clean_chars:
+                stressed_char_idx = len(clean_chars) - 1
+                clean_chars[-1] = _DIAERESIS_FROM_BASE.get(clean_chars[-1], clean_chars[-1])
             i += 1
             continue
         # Combine base + diaeresis if present
@@ -409,6 +429,8 @@ _STATIVE_ADJ_EN = {
     "fascination": "fascinated",
     "coolness": "cool",
     "cool": "cool",
+    "usefulness": "useful",
+    "useful": "useful",
 }
 
 

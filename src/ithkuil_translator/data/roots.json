@@ -1,222 +1,222 @@
 {
   "roots": {
     "break": {
-      "cr": "pţ",
-      "gloss_en": "break / rupture",
+      "cr": "sč",
+      "gloss_en": "break / shatter",
       "gloss_id": "pecah / rusak"
     },
     "drop": {
-      "cr": "tl",
-      "gloss_en": "drop / fall",
+      "cr": "mj",
+      "gloss_en": "drop / fell / lower",
       "gloss_id": "jatuh / menjatuhkan"
     },
     "run": {
-      "cr": "čw",
-      "gloss_en": "run / sprint",
+      "cr": "g",
+      "gloss_en": "walk / run / ambulate",
       "gloss_id": "lari / berlari"
     },
     "walk": {
-      "cr": "ž",
-      "gloss_en": "walk / pace",
+      "cr": "g",
+      "gloss_en": "walk / ambulate",
       "gloss_id": "jalan / berjalan"
     },
     "eat": {
-      "cr": "tļ",
-      "gloss_en": "eat / ingest",
+      "cr": "tx",
+      "gloss_en": "eat / consume",
       "gloss_id": "makan"
     },
     "drink": {
-      "cr": "čp",
-      "gloss_en": "drink / imbibe",
+      "cr": "tx",
+      "gloss_en": "drink / consume",
       "gloss_id": "minum"
     },
     "sleep": {
-      "cr": "zv",
+      "cr": "ḑḑ",
       "gloss_en": "sleep / slumber",
       "gloss_id": "tidur"
     },
     "wake": {
-      "cr": "zň",
+      "cr": "çc",
       "gloss_en": "wake / awaken",
       "gloss_id": "bangun"
     },
     "speak": {
-      "cr": "ţ",
-      "gloss_en": "speak / utter",
+      "cr": "m",
+      "gloss_en": "speak / linguistic communication",
       "gloss_id": "bicara / berkata"
     },
     "see": {
-      "cr": "ẓ",
-      "gloss_en": "see / perceive visually",
+      "cr": "ż",
+      "gloss_en": "see / sight / vision",
       "gloss_id": "lihat / melihat"
     },
     "hear": {
-      "cr": "kţ",
-      "gloss_en": "hear / perceive auditorily",
+      "cr": "c",
+      "gloss_en": "hear / sound",
       "gloss_id": "dengar / mendengar"
     },
     "think": {
-      "cr": "lč",
-      "gloss_en": "think / cogitate",
+      "cr": "sl",
+      "gloss_en": "think / contemplate",
       "gloss_id": "pikir / berpikir"
     },
     "know": {
-      "cr": "ň",
-      "gloss_en": "know / have knowledge",
+      "cr": "ţt",
+      "gloss_en": "know / fact",
       "gloss_id": "tahu / mengetahui"
     },
     "understand": {
-      "cr": "ňk",
+      "cr": "vl",
       "gloss_en": "understand / comprehend",
       "gloss_id": "paham / mengerti"
     },
     "remember": {
-      "cr": "ňr",
-      "gloss_en": "remember / recall",
+      "cr": "mz",
+      "gloss_en": "remember / memory",
       "gloss_id": "ingat"
     },
     "forget": {
       "cr": "ňl",
-      "gloss_en": "forget",
+      "gloss_en": "solve / forget",
       "gloss_id": "lupa"
     },
     "give": {
-      "cr": "ps",
+      "cr": "n",
       "gloss_en": "give / transfer",
       "gloss_id": "beri / memberi"
     },
     "take": {
-      "cr": "ţk",
-      "gloss_en": "take / seize",
+      "cr": "n",
+      "gloss_en": "take / receive",
       "gloss_id": "ambil / mengambil"
     },
     "buy": {
-      "cr": "pv",
-      "gloss_en": "buy / purchase",
+      "cr": "rdv",
+      "gloss_en": "buy / commercial exchange",
       "gloss_id": "beli / membeli"
     },
     "sell": {
-      "cr": "pz",
-      "gloss_en": "sell / vend",
+      "cr": "rdv",
+      "gloss_en": "sell / commercial exchange",
       "gloss_id": "jual / menjual"
     },
     "make": {
-      "cr": "mr",
-      "gloss_en": "make / create",
+      "cr": "řţk",
+      "gloss_en": "make / fabricate",
       "gloss_id": "buat / membuat"
     },
     "cook": {
-      "cr": "mp",
+      "cr": "šxr",
       "gloss_en": "cook / prepare food",
       "gloss_id": "masak / memasak"
     },
     "read": {
-      "cr": "vl",
-      "gloss_en": "read / interpret text",
+      "cr": "pç",
+      "gloss_en": "read / recite",
       "gloss_id": "baca / membaca"
     },
     "write": {
-      "cr": "gr",
+      "cr": "ň",
       "gloss_en": "write / inscribe",
       "gloss_id": "tulis / menulis"
     },
     "teach": {
-      "cr": "dň",
+      "cr": "ddy",
       "gloss_en": "teach / instruct",
       "gloss_id": "ajar / mengajar"
     },
     "work": {
-      "cr": "rk",
+      "cr": "rtm",
       "gloss_en": "work / labor",
       "gloss_id": "kerja / bekerja"
     },
     "play": {
-      "cr": "rl",
-      "gloss_en": "play / recreate",
+      "cr": "kšf",
+      "gloss_en": "play / engage",
       "gloss_id": "main / bermain"
     },
     "go": {
-      "cr": "k",
-      "gloss_en": "go / depart",
+      "cr": "g",
+      "gloss_en": "go / ambulate",
       "gloss_id": "pergi"
     },
     "come": {
       "cr": "g",
-      "gloss_en": "come / arrive",
+      "gloss_en": "come / ambulate",
       "gloss_id": "datang"
     },
     "wait": {
       "cr": "št",
-      "gloss_en": "wait / await",
+      "gloss_en": "wait / expectation",
       "gloss_id": "tunggu / menunggu"
     },
     "help": {
-      "cr": "sp",
+      "cr": "nn",
       "gloss_en": "help / assist",
       "gloss_id": "bantu / menolong"
     },
     "love": {
-      "cr": "ml",
-      "gloss_en": "love / affection",
+      "cr": "rkw",
+      "gloss_en": "love",
       "gloss_id": "cinta / kasih"
     },
     "like": {
-      "cr": "ms",
-      "gloss_en": "like / be fond of",
+      "cr": "lty",
+      "gloss_en": "like / fondness",
       "gloss_id": "suka"
     },
     "hate": {
-      "cr": "mž",
-      "gloss_en": "hate / detest",
+      "cr": "ffx",
+      "gloss_en": "hate / dislike",
       "gloss_id": "benci"
     },
     "fear": {
-      "cr": "zř",
-      "gloss_en": "fear / dread",
+      "cr": "żgr",
+      "gloss_en": "fear / anxiety",
       "gloss_id": "takut"
     },
     "hunger": {
-      "cr": "kt",
+      "cr": "fn",
       "gloss_en": "hunger / feel hungry",
       "gloss_id": "lapar / kelaparan"
     },
     "thirst": {
-      "cr": "kp",
+      "cr": "fn",
       "gloss_en": "thirst / feel thirsty",
       "gloss_id": "haus"
     },
     "sick": {
-      "cr": "zg",
-      "gloss_en": "sick / ill",
+      "cr": "kř",
+      "gloss_en": "sick / feel ill",
       "gloss_id": "sakit"
     },
     "tired": {
-      "cr": "ňt",
-      "gloss_en": "tired / fatigued",
+      "cr": "ļm",
+      "gloss_en": "tired / fatigue",
       "gloss_id": "lelah / capek"
     },
     "happy": {
-      "cr": "mj",
-      "gloss_en": "happy / joyful",
+      "cr": "ňv",
+      "gloss_en": "happy / joy",
       "gloss_id": "senang / bahagia"
     },
     "sad": {
-      "cr": "vž",
-      "gloss_en": "sad / sorrowful",
+      "cr": "mřř",
+      "gloss_en": "sad / sorrow",
       "gloss_id": "sedih"
     },
     "angry": {
-      "cr": "xř",
-      "gloss_en": "angry / irate",
+      "cr": "ksk",
+      "gloss_en": "angry / annoyance",
       "gloss_id": "marah"
     },
     "cold": {
-      "cr": "kš",
-      "gloss_en": "cold / chilly",
+      "cr": "kvw",
+      "gloss_en": "cool / cold",
       "gloss_id": "dingin"
     },
     "hot": {
-      "cr": "fš",
+      "cr": "žxw",
       "gloss_en": "hot / warm",
       "gloss_id": "panas"
     },
@@ -226,108 +226,108 @@
       "gloss_id": "orang / manusia"
     },
     "child": {
-      "cr": "ňv",
-      "gloss_en": "child / youth",
+      "cr": "mp",
+      "gloss_en": "child / family",
       "gloss_id": "anak"
     },
     "friend": {
-      "cr": "lv",
-      "gloss_en": "friend / companion",
+      "cr": "rnz",
+      "gloss_en": "friend / amicability",
       "gloss_id": "teman / sahabat"
     },
     "water": {
-      "cr": "v",
-      "gloss_en": "water / liquid",
+      "cr": "ţr",
+      "gloss_en": "water",
       "gloss_id": "air"
     },
     "fire": {
-      "cr": "f",
-      "gloss_en": "fire / flame",
+      "cr": "žx",
+      "gloss_en": "fire / burning",
       "gloss_id": "api"
     },
     "school": {
-      "cr": "kd",
-      "gloss_en": "school / academy",
+      "cr": "rţt",
+      "gloss_en": "study / school",
       "gloss_id": "sekolah"
     },
     "glass": {
-      "cr": "ţr",
-      "gloss_en": "glass / vessel",
+      "cr": "šgy",
+      "gloss_en": "glass / drinking vessel",
       "gloss_id": "gelas / kaca"
     },
     "book": {
-      "cr": "vř",
-      "gloss_en": "book / text",
+      "cr": "pç",
+      "gloss_en": "book / reading",
       "gloss_id": "buku"
     },
     "food": {
-      "cr": "pt",
-      "gloss_en": "food / sustenance",
+      "cr": "šxr",
+      "gloss_en": "food / foodstuff",
       "gloss_id": "makanan"
     },
     "rice": {
-      "cr": "pč",
-      "gloss_en": "rice / grain",
+      "cr": "tx",
+      "gloss_en": "food / consume",
       "gloss_id": "nasi / beras"
     },
     "coffee": {
-      "cr": "čv",
-      "gloss_en": "coffee / brew",
+      "cr": "ļtw",
+      "gloss_en": "beverage",
       "gloss_id": "kopi"
     },
     "money": {
-      "cr": "pr",
-      "gloss_en": "money / currency",
+      "cr": "šč",
+      "gloss_en": "money / banking",
       "gloss_id": "uang / duit"
     },
     "cat": {
-      "cr": "mš",
+      "cr": "rr",
       "gloss_en": "cat / feline",
       "gloss_id": "kucing"
     },
     "dog": {
-      "cr": "rň",
+      "cr": "zv",
       "gloss_en": "dog / canine",
       "gloss_id": "anjing"
     },
     "tree": {
-      "cr": "bl",
-      "gloss_en": "tree / plant",
+      "cr": "lḑ",
+      "gloss_en": "tree / shrub",
       "gloss_id": "pohon"
     },
     "sky": {
-      "cr": "šv",
-      "gloss_en": "sky / firmament",
+      "cr": "fth",
+      "gloss_en": "sky / atmosphere",
       "gloss_id": "langit"
     },
     "rain": {
-      "cr": "šp",
+      "cr": "mţr",
       "gloss_en": "rain / precipitation",
       "gloss_id": "hujan"
     },
     "sun": {
-      "cr": "šl",
-      "gloss_en": "sun / solar",
+      "cr": "lx",
+      "gloss_en": "sun / star",
       "gloss_id": "matahari"
     },
     "time": {
       "cr": "ř",
-      "gloss_en": "time / duration",
+      "gloss_en": "time / period",
       "gloss_id": "waktu"
     },
     "day": {
-      "cr": "řl",
-      "gloss_en": "day / diurnal",
+      "cr": "ln",
+      "gloss_en": "day / time of day",
       "gloss_id": "hari"
     },
     "night": {
-      "cr": "řv",
-      "gloss_en": "night / nocturnal",
+      "cr": "ln",
+      "gloss_en": "night / time of day",
       "gloss_id": "malam"
     },
     "thing": {
-      "cr": "s",
-      "gloss_en": "entity / thing",
+      "cr": "tļ",
+      "gloss_en": "thing / entity",
       "gloss_id": "benda / hal"
     },
     "ie": {
@@ -516,8 +516,8 @@
       "gloss_id": "solve / figure out"
     },
     "mistake": {
-      "cr": "gš",
-      "gloss_en": "mistake / error / accident",
+      "cr": "cc",
+      "gloss_en": "mistake / error",
       "gloss_id": "kesalahan / kecelakaan"
     },
     "examine": {
@@ -24719,9 +24719,26 @@
       "cr": "č",
       "gloss_en": "equivalence / be",
       "gloss_id": "kesetaraan / adalah"
+    },
+    "usefulness": {
+      "cr": "nţr",
+      "gloss_en": "useful / usefulness",
+      "gloss_id": "berguna"
     }
   },
   "aliases": {
+    "0": "zero",
+    "1": "one",
+    "2": "two",
+    "3": "three",
+    "4": "four",
+    "5": "five",
+    "6": "six",
+    "7": "seven",
+    "8": "eight",
+    "9": "nine",
+    "10": "ten",
+    "100": "hundred",
     "pecah": "break",
     "mecahin": "break",
     "memecahkan": "break",
@@ -26393,18 +26410,6 @@
     "menyelamatkan": "rescue",
     "mengingatkan": "caution",
     "hati-hati": "caution",
-    "0": "zero",
-    "1": "one",
-    "2": "two",
-    "3": "three",
-    "4": "four",
-    "5": "five",
-    "6": "six",
-    "7": "seven",
-    "8": "eight",
-    "9": "nine",
-    "10": "ten",
-    "100": "hundred",
     "listen": "hear",
     "listening": "hear",
     "listened": "hear",
@@ -26498,7 +26503,11 @@
     "admit": "acknowledgement",
     "correct": "adjustment",
     "scientist": "science",
-    "student": "study",
-    "wrong": "mistake"
+    "student": "teach",
+    "wrong": "mistake",
+    "useful": "usefulness",
+    "sadness": "sad",
+    "happiness": "happy",
+    "pupil": "teach"
   }
 }

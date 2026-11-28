@@ -103,5 +103,10 @@
     "cr": "ml",
     "gloss_en": "keep",
     "gloss_id": "keep"
+  },
+  "world": {
+    "cr": "št",
+    "gloss_en": "world",
+    "gloss_id": "world"
   }
 }
