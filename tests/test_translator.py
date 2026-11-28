@@ -1022,6 +1022,83 @@ def test_official_ruled_script_svg_png_and_cli(tmp_path: Path) -> None:
     assert "arţtuló" in grid_svg
 
 
+def test_legal_boilerplate_guardrails_chunking_and_decompiler_grammar() -> None:
+    from ithkuil_translator.cli import _chunk_text_segments
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.parser import _extract_proper_noun, _normalize_plan_semantics
+    from ithkuil_translator.schemas import TranslationPlan
+
+    # ALL-CAPS boilerplate must NOT be extracted as person proper nouns
+    assert _extract_proper_noun("THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY") is None
+    assert _extract_proper_noun("IN NO EVENT SHALL AUTHORS BE LIABLE") is None
+    assert _extract_proper_noun("MIT License Copyright (c) 2026 Tacco") == "Tacco"
+
+    # Passive/present legal participles ("is provided", "is hereby granted") stay PRESENT, not PAST
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="provide",
+                part_of_speech=PartOfSpeech.VERB,
+                function=Function.STA,
+                temporal_context="PAST",
+                proper_noun="WITHOUT",
+                source_token="THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY",
+            ),
+            Formative(
+                root_concept="grant",
+                part_of_speech=PartOfSpeech.VERB,
+                function=Function.DYN,
+                temporal_context="PAST",
+                proper_noun="IN",
+                source_token="Permission is hereby granted to any person obtaining associated files",
+            ),
+        ]
+    )
+    norm = _normalize_plan_semantics(
+        plan,
+        "Permission is hereby granted. THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY.",
+    )
+    assert norm.clauses[0].temporal_context == "PRESENT"
+    assert norm.clauses[1].temporal_context == "PRESENT"
+    assert norm.clauses[0].proper_noun is None
+    assert norm.clauses[1].proper_noun is None
+
+    # Dense legal paragraph chunking keeps every chunk compact (<= 40 words)
+    long_text = (
+        "Permission is hereby granted, free of charge, to any person obtaining a copy "
+        "of this software and associated documentation files, to deal in the Software without "
+        "restriction, including without limitation the rights to use, copy, modify, merge, "
+        "publish, distribute, sublicense, and sell copies of the Software."
+    )
+    chunks = _chunk_text_segments(long_text, max_words=28)
+    assert len(chunks) >= 2
+    assert all(len(c.split()) <= 28 for c in chunks)
+
+    # Decompiler spelling & syntax: permitted, provided, personally responsible, in order that
+    compiler = MorphologicalCompiler()
+    p_verb = compiler.compile_formative(
+        Formative(root_concept="permit", function=Function.DYN, temporal_context="PAST", referent="3ma")
+    ).full_phrase
+    p_sta = compiler.compile_formative(
+        Formative(root_concept="provide", function=Function.STA, temporal_context="PRESENT")
+    ).full_phrase
+    p_liab = compiler.compile_formative(
+        Formative(root_concept="liability", function=Function.STA, polarity="NEGATIVE", temporal_context="FUTURE", referent="3ma")
+    ).full_phrase
+    assert "permitted" in decompile_sentence(p_verb).natural_english.lower()
+    assert "provided" in decompile_sentence(p_sta).natural_english.lower()
+    assert "will not be personally responsible" in decompile_sentence(p_liab).natural_english.lower()
+    p_mod = compiler.compile_formative(
+        Formative(root_concept="modify", function=Function.DYN, referent="3ma")
+    ).full_phrase
+    p_mit = compiler.compile_formative(
+        Formative(root_concept="license", part_of_speech=PartOfSpeech.NOUN, function=Function.STA, proper_noun="MIT")
+    ).full_phrase
+    assert "modifies" in decompile_sentence(p_mod).natural_english.lower()
+    assert "license mit" in decompile_sentence(p_mit).natural_english.lower()
+
+
+
 
 
 

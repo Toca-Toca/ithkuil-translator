@@ -99,21 +99,56 @@ def _split_sentences(text: str) -> list[str]:
     return [s.strip() for s in parts if s.strip()]
 
 
+def _chunk_text_segments(text: str, max_words: int = 38, max_sentences: int = 3) -> list[str]:
+    """Break long/dense multi-sentence inputs into ~25-38 word chunks so LLMs preserve full fidelity."""
+    raw_sentences = _split_sentences(text)
+    expanded: list[str] = []
+    for sent in raw_sentences:
+        if len(sent.split()) <= max_words:
+            expanded.append(sent)
+            continue
+        # Sub-split very long sentences (e.g. legal clauses) along ';' or ',' boundaries
+        subparts = [p.strip() for p in _re.split(r"(?<=[;,\n])\s+", sent) if p.strip()]
+        buf = ""
+        for part in subparts:
+            candidate = f"{buf} {part}".strip() if buf else part
+            if buf and len(candidate.split()) > max_words:
+                expanded.append(buf)
+                buf = part
+            else:
+                buf = candidate
+        if buf:
+            expanded.append(buf)
+
+    chunks: list[str] = []
+    cur_batch: list[str] = []
+    cur_words = 0
+    for seg in expanded:
+        w = len(seg.split())
+        if cur_batch and (len(cur_batch) >= max_sentences or cur_words + w > max_words):
+            chunks.append(" ".join(cur_batch))
+            cur_batch = [seg]
+            cur_words = w
+        else:
+            cur_batch.append(seg)
+            cur_words += w
+    if cur_batch:
+        chunks.append(" ".join(cur_batch))
+    return chunks
+
+
 def _parse_with_sentence_split(parser, text: str) -> _TranslationPlan:
-    """Batch multi-sentence inputs (>= 3 sentences) in chunks of 3 sentences
-    to reduce API calls and avoid rate limits without over-compressing long narratives."""
-    sentences = _split_sentences(text)
-    if len(sentences) < 3:
+    """Chunk multi-sentence or dense long texts cleanly so LLMs do not over-summarize."""
+    if isinstance(parser, OfflineHeuristicParser):
         return parser.parse_plan(text)
 
-    if isinstance(parser, OfflineHeuristicParser):
+    chunks = _chunk_text_segments(text)
+    if len(chunks) <= 1:
         return parser.parse_plan(text)
 
     all_clauses = []
     notes_parts = []
-    batch_size = 3
-    for idx in range(0, len(sentences), batch_size):
-        chunk = " ".join(sentences[idx : idx + batch_size])
+    for chunk in chunks:
         try:
             sub = parser.parse_plan(chunk)
             all_clauses.extend(sub.clauses)
@@ -127,7 +162,7 @@ def _parse_with_sentence_split(parser, text: str) -> _TranslationPlan:
 
     return _TranslationPlan(
         clauses=all_clauses,
-        discourse_notes=f"Batched sentence split ({len(sentences)} sentences). " + "; ".join(notes_parts) if notes_parts else None,
+        discourse_notes=f"Batched semantic split ({len(chunks)} chunks). " + "; ".join(notes_parts) if notes_parts else None,
     )
 
 

@@ -69,44 +69,179 @@
     "gloss_en": "admit",
     "gloss_id": "admit"
   },
-  "scientist": {
-    "cr": "kn",
-    "gloss_en": "scientist",
-    "gloss_id": "scientist"
-  },
-  "student": {
-    "cr": "fz",
-    "gloss_en": "student",
-    "gloss_id": "student"
-  },
-  "wrong": {
-    "cr": "šb",
-    "gloss_en": "wrong",
-    "gloss_id": "wrong"
-  },
-  "wrongness": {
-    "cr": "gt",
-    "gloss_en": "wrongness",
-    "gloss_id": "wrongness"
-  },
-  "useful": {
-    "cr": "ft",
-    "gloss_en": "useful",
-    "gloss_id": "useful"
-  },
-  "utility": {
-    "cr": "sk",
-    "gloss_en": "utility",
-    "gloss_id": "utility"
-  },
   "keep": {
     "cr": "ml",
     "gloss_en": "keep",
     "gloss_id": "keep"
   },
-  "world": {
-    "cr": "št",
-    "gloss_en": "world",
-    "gloss_id": "world"
+  "permit": {
+    "cr": "šl",
+    "gloss_en": "permit",
+    "gloss_id": "permit"
+  },
+  "obtain": {
+    "cr": "pz",
+    "gloss_en": "obtain",
+    "gloss_id": "obtain"
+  },
+  "deal": {
+    "cr": "ţk",
+    "gloss_en": "deal",
+    "gloss_id": "deal"
+  },
+  "provide": {
+    "cr": "šv",
+    "gloss_en": "provide",
+    "gloss_id": "provide"
+  },
+  "warranty": {
+    "cr": "rk",
+    "gloss_en": "warranty",
+    "gloss_id": "warranty"
+  },
+  "distribute": {
+    "cr": "kk",
+    "gloss_en": "distribute",
+    "gloss_id": "distribute"
+  },
+  "license": {
+    "cr": "mnv",
+    "gloss_en": "license",
+    "gloss_id": "license"
+  },
+  "copyright": {
+    "cr": "krm",
+    "gloss_en": "copyright",
+    "gloss_id": "copyright"
+  },
+  "gratuity": {
+    "cr": "nkz",
+    "gloss_en": "gratuity",
+    "gloss_id": "gratuity"
+  },
+  "copy": {
+    "cr": "ztm",
+    "gloss_en": "copy",
+    "gloss_id": "copy"
+  },
+  "software": {
+    "cr": "grţ",
+    "gloss_en": "software",
+    "gloss_id": "software"
+  },
+  "documentation": {
+    "cr": "lpţ",
+    "gloss_en": "documentation",
+    "gloss_id": "documentation"
+  },
+  "include": {
+    "cr": "pnr",
+    "gloss_en": "include",
+    "gloss_id": "include"
+  },
+  "modify": {
+    "cr": "tps",
+    "gloss_en": "modify",
+    "gloss_id": "modify"
+  },
+  "merge": {
+    "cr": "štk",
+    "gloss_en": "merge",
+    "gloss_id": "merge"
+  },
+  "publish": {
+    "cr": "gnd",
+    "gloss_en": "publish",
+    "gloss_id": "publish"
+  },
+  "sublicense": {
+    "cr": "fpţ",
+    "gloss_en": "sublicense",
+    "gloss_id": "sublicense"
+  },
+  "furnish": {
+    "cr": "brg",
+    "gloss_en": "furnish",
+    "gloss_id": "furnish"
+  },
+  "condition": {
+    "cr": "ţrn",
+    "gloss_en": "condition",
+    "gloss_id": "condition"
+  },
+  "notice": {
+    "cr": "bkš",
+    "gloss_en": "notice",
+    "gloss_id": "notice"
+  },
+  "express": {
+    "cr": "plk",
+    "gloss_en": "express",
+    "gloss_id": "express"
+  },
+  "imply": {
+    "cr": "bpk",
+    "gloss_en": "imply",
+    "gloss_id": "imply"
+  },
+  "limit": {
+    "cr": "gml",
+    "gloss_en": "limit",
+    "gloss_id": "limit"
+  },
+  "merchantability": {
+    "cr": "mnz",
+    "gloss_en": "merchantability",
+    "gloss_id": "merchantability"
+  },
+  "infringement": {
+    "cr": "trf",
+    "gloss_en": "infringement",
+    "gloss_id": "infringement"
+  },
+  "author": {
+    "cr": "bld",
+    "gloss_en": "author",
+    "gloss_id": "author"
+  },
+  "conjunction": {
+    "cr": "kpr",
+    "gloss_en": "conjunction",
+    "gloss_id": "conjunction"
+  },
+  "holder": {
+    "cr": "vlg",
+    "gloss_en": "holder",
+    "gloss_id": "holder"
+  },
+  "claim": {
+    "cr": "npr",
+    "gloss_en": "claim",
+    "gloss_id": "claim"
+  },
+  "contract": {
+    "cr": "mtb",
+    "gloss_en": "contract",
+    "gloss_id": "contract"
+  },
+  "tort": {
+    "cr": "flr",
+    "gloss_en": "tort",
+    "gloss_id": "tort"
+  },
+  "other": {
+    "cr": "ţtţ",
+    "gloss_en": "other",
+    "gloss_id": "other"
+  },
+  "arise": {
+    "cr": "smn",
+    "gloss_en": "arise",
+    "gloss_id": "arise"
+  },
+  "source": {
+    "cr": "tkz",
+    "gloss_en": "source",
+    "gloss_id": "source"
   }
 }

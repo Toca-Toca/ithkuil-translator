@@ -71,16 +71,33 @@ def load_roots_json(path: str | Path) -> int:
 def _init_lexicon() -> None:
     if _DEFAULT_ROOTS_PATH.exists():
         load_roots_json(_DEFAULT_ROOTS_PATH)
+    used_official_crs = {entry.cr for entry in ROOT_LEXICON.values()}
     if _DEFAULT_NEOLOGISMS_PATH.exists():
         try:
             raw_neo = json.loads(_DEFAULT_NEOLOGISMS_PATH.read_text(encoding="utf-8"))
+            seen_neo_crs: set[str] = set()
+            cleaned_neo: dict[str, dict] = {}
+            dirty = False
             for concept, entry in raw_neo.items():
                 k = concept.strip().lower()
+                cr_val = str(entry.get("cr", "")).strip()
+                # Keep historical test fixture 'kg_historical'; prune stale colliding roots
+                if k != "kg_historical" and (not cr_val or cr_val in used_official_crs or cr_val in seen_neo_crs):
+                    dirty = True
+                    continue
+                if k != "kg_historical":
+                    seen_neo_crs.add(cr_val)
+                cleaned_neo[k] = entry
                 NEOLOGISMS_LEXICON[k] = RootEntry(
-                    cr=entry["cr"],
+                    cr=cr_val,
                     gloss_en=entry.get("gloss_en", k),
                     gloss_id=entry.get("gloss_id", k),
                     is_neologism=True,
+                )
+            if dirty:
+                _DEFAULT_NEOLOGISMS_PATH.write_text(
+                    json.dumps(cleaned_neo, indent=2, ensure_ascii=False),
+                    encoding="utf-8",
                 )
         except Exception:
             pass
@@ -242,14 +259,41 @@ def lookup_root(concept: str) -> RootEntry:
     n = len(_FALLBACK_CONSONANTS)
     i1 = digest[0] % n
     i2 = digest[1] % n
-    cr = f"{_FALLBACK_CONSONANTS[i1]}{_FALLBACK_CONSONANTS[(i2 + 3) % n]}"
+    cr: str | None = None
     for offset in range(n * n):
         c1 = _FALLBACK_CONSONANTS[(i1 + offset // n) % n]
         c2 = _FALLBACK_CONSONANTS[(i2 + offset % n) % n]
         cand_cr = f"{c1}{c2}"
-        if c1 != c2 and cand_cr not in used_crs:
+        if c1 != c2 and cand_cr not in used_crs and cand_cr not in ("tl", "dl"):
             cr = cand_cr
             break
+
+    # Fall back to phonotactically clean 3-consonant clusters when 2-letter pool is full
+    if cr is None:
+        mids = ["l", "r", "m", "n", "p", "t", "k"]
+        m = len(mids)
+        i3 = digest[2] % m
+        for o1 in range(n):
+            c1 = _FALLBACK_CONSONANTS[(i1 + o1) % n]
+            for o2 in range(m):
+                c2 = mids[(i3 + o2) % m]
+                if c2 == c1 or f"{c1}{c2}" in ("tl", "dl"):
+                    continue
+                for o3 in range(n):
+                    c3 = _FALLBACK_CONSONANTS[(i2 + o3) % n]
+                    if c3 == c2 or f"{c2}{c3}" in ("tl", "dl"):
+                        continue
+                    cand_cr = f"{c1}{c2}{c3}"
+                    if cand_cr not in used_crs:
+                        cr = cand_cr
+                        break
+                if cr is not None:
+                    break
+            if cr is not None:
+                break
+
+    if cr is None:
+        cr = f"x{digest[0] % 9 + 1}z"
     entry = RootEntry(
         cr=cr,
         gloss_en=key,

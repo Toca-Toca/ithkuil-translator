@@ -98,12 +98,12 @@ STRICT RULES:
    - Biological/emotional states (hunger, regret, tired, sick) -> agency_intent="NEUTRAL".
    - "accidentally", "by mistake" -> agency_intent="ACCIDENTAL".
    - Pronouns: "I"/"me"->"1m", "you"->"2m", "he"/"she"->"3ma", "it"->"3mi", "we"/"us"->"1p", "they"->"3pa".
-4. MULTI-SENTENCE INPUT & LEXICAL CHOICE:
-   - When the input contains multiple sentences (separated by '.', '!', '?'), output 1-3 clauses per sentence to represent each sentence's key predicate(s). Do NOT collapse the entire input into 3-4 total clauses.
+4. MULTI-SENTENCE INPUT, FAITHFUL COVERAGE (NO SUMMARIZATION), & LEXICAL CHOICE:
+   - FAITHFUL COVERAGE: Never summarize, condense, or drop meaningful nouns, verbs, conditions, exceptions, negations, or coordinated items! Decompose EVERY key concept, action, noun participant, legal/technical term, and coordinated list (e.g. 'use, copy, modify, merge, publish, distribute, sublicense, sell') into separate `clauses` items. A dense/legal/technical sentence should emit 6-25+ clauses so full semantic fidelity is preserved.
    - NEVER drop an opening greeting ("Hi", "Hello") in a compound/multi-clause sentence — emit a separate clause with root_concept="salutation".
-   - PROPER NOUNS: Whenever a clause contains a person's name, nickname, or place name (e.g. "Yanto", "Tacco", "Clara", "Budi"), preserve it in "proper_noun" and set "proper_noun_case" (use THM for named/called objects like "Yanto"/"Tacco", ACT/ERG for acting agents, LOC for places).
+   - PROPER NOUNS: Put ONLY genuine person names, organization names, or place names (e.g. "Yanto", "Tacco", "Clara", "Budi", "MIT") in "proper_noun" and set "proper_noun_case" (THM for named/called entities, ACT/ERG for agents, LOC for places). NEVER put ordinary English words, prepositions, conjunctions, or ALL-CAPS words like "WITHOUT", "IN", "PROVIDED", "WARRANTY", "SOFTWARE", "SHALL", "EVENT" into "proper_noun"!
    - Prefer unambiguous base words: use 'observe'/'see' instead of 'watch' (when watching), 'write' instead of 'type' (when typing text), 'aim'/'channel' instead of 'target' (verb), 'name' instead of 'call' (naming someone).
-   - Do NOT create separate clauses for individual adjectives, prepositions, or bare time durations like "For six years" (instead, attach duration affixes like 'TME:D7' or 'TD1:D7' to the main verb's `extra_affixes`).
+   - Do NOT create separate clauses for bare time durations like "For six years" (instead, attach duration affixes like 'TME:D7' or 'TD1:D7' to the main verb's `extra_affixes`).
 5. RELATIONAL NOUN PHRASES & PHILOSOPHICAL RELATIONS ("X of Y", e.g. "absence of evidence", "evidence of absence"):
    - When a statement relates noun phrases (e.g. "The absence of evidence is not evidence of absence"):
      DO NOT collapse "absence of evidence" into a single verb or lose either noun!
@@ -179,13 +179,24 @@ _PROPER_NON_NAMES = {
     "i", "i'm", "i've", "i'd", "hi", "hello", "hey", "how", "what", "who", "whom", "whose",
     "where", "when", "why", "which", "the", "a", "an", "it", "it's", "she", "he", "they",
     "we", "you", "this", "that", "these", "those", "my", "her", "his", "their", "our", "your",
-    "are", "is", "was", "were", "am", "do", "did", "does", "can", "could", "will", "would",
-    "alas", "oh", "wow", "for", "most", "as", "hands", "whoever", "whatever", "last",
-    "yesterday", "today", "tomorrow", "now", "because", "although", "though", "since",
-    "while", "until", "if", "however", "nor", "no", "not", "english", "new", "ithkuil",
+    "are", "is", "was", "were", "am", "be", "been", "being", "do", "did", "does", "can", "could",
+    "will", "would", "shall", "should", "may", "might", "must", "have", "has", "had",
+    "in", "on", "at", "by", "to", "of", "with", "without", "from", "into", "onto", "upon",
+    "out", "under", "over", "between", "among", "through", "during", "above", "below",
+    "and", "or", "nor", "but", "yet", "so", "for", "as", "if", "whether", "unless", "until",
+    "any", "all", "every", "each", "some", "such", "both", "either", "neither", "other",
+    "another", "none", "nothing", "more", "most", "hands", "whoever", "whatever", "last",
+    "alas", "oh", "wow", "yesterday", "today", "tomorrow", "now", "because", "although",
+    "though", "since", "while", "however", "no", "not", "english", "new", "ithkuil",
     "cape", "atlantic", "earth", "earth's", "monday", "tuesday", "wednesday", "thursday",
     "friday", "saturday", "sunday", "january", "february", "march", "april", "may",
     "june", "july", "august", "september", "october", "november", "december",
+    # Common TitleCase/ALL-CAPS document & legal terms that are NOT personal proper nouns
+    "permission", "license", "copyright", "software", "notice", "warranty", "warranties",
+    "provided", "express", "implied", "merchantability", "fitness", "particular", "purpose",
+    "noninfringement", "event", "authors", "holders", "liable", "claim", "damages",
+    "liability", "action", "contract", "tort", "otherwise", "arising", "connection",
+    "use", "dealing", "dealings", "copies", "copy", "person", "conditions", "limitations",
 }
 
 
@@ -194,6 +205,9 @@ def _extract_proper_noun(text: str) -> str | None:
     if not text:
         return None
     for tok in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
+        # Ignore ALL-CAPS boilerplate/headers (e.g. 'WITHOUT', 'IN', 'SOFTWARE')
+        if tok.isupper():
+            continue
         if tok[0].isupper() and tok.lower() not in _PROPER_NON_NAMES and len(tok) >= 2:
             return tok
     return None
@@ -266,9 +280,16 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         # #1 Guardrail: explicit past-tense detection on the clause (last night, -ed, had, irregular past)
         present_finite = {
             "am", "is", "are", "aren't", "isn't", "do", "does", "don't", "doesn't",
-            "have", "has", "haven't", "hasn't", "now", "today", "currently", "tomorrow", "will",
+            "have", "has", "haven't", "hasn't", "now", "today", "currently", "tomorrow",
+            "will", "shall", "may", "can", "hereby",
         }
-        present_override = bool(check_tokens & {"now", "today", "currently", "tomorrow", "will"})
+        present_override = bool(check_tokens & {"now", "today", "currently", "tomorrow", "will", "shall", "hereby"})
+        participial_adjs = {
+            "tired", "scared", "excited", "beloved", "wicked",
+            "provided", "granted", "associated", "furnished", "implied",
+            "included", "limited", "distributed", "published", "licensed",
+            "restricted", "copied", "obtained", "permitted", "based", "required",
+        }
         past_phrases = ("last night", "last year", "last week", "yesterday", "back then")
         irregular_past = {
             "ago", "earlier", "previously", "was", "wasn't", "were", "weren't",
@@ -284,19 +305,25 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             "buried", "focused", "forgotten", "discovered", "noticed",
         }
         has_ed_verb = any(
-            t.endswith("ed") and len(t) > 4 and t not in ("tired", "scared", "excited", "beloved", "wicked")
+            t.endswith("ed") and len(t) > 4 and t not in participial_adjs
             for t in check_tokens
         )
-        has_past_marker = any(p in check_text for p in past_phrases) or bool(check_tokens & irregular_past) or has_ed_verb
+        has_explicit_past_aux = any(p in check_text for p in past_phrases) or bool(check_tokens & irregular_past)
+        has_past_marker = has_explicit_past_aux or (has_ed_verb and not (check_tokens & {"is", "are", "be", "shall", "hereby"}))
         lower_tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", lower))
         sentence_has_past = (
             any(p in lower for p in past_phrases)
             or bool(lower_tokens & irregular_past)
-            or any(t.endswith("ed") and len(t) > 4 and t not in ("tired", "scared", "excited", "beloved", "wicked") for t in lower_tokens)
+            or (
+                any(t.endswith("ed") and len(t) > 4 and t not in participial_adjs for t in lower_tokens)
+                and not bool(lower_tokens & {"is", "are", "shall", "hereby"})
+            )
         )
 
         if not present_override and has_past_marker:
             clause.temporal_context = "PAST"
+        elif present_override and not has_explicit_past_aux and clause.temporal_context == "PAST":
+            clause.temporal_context = "PRESENT"
         elif src and len(src) < len(lower) * 0.85 and clause.temporal_context == "PAST" and not has_past_marker:
             # Only revert to PRESENT if the sub-clause explicitly carries a finite present tense marker
             if check_tokens & present_finite:
@@ -360,6 +387,11 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             clause.referent_case = Case.DAT if clause.function == Function.STA else Case.ACT
         if clause.object_referent is not None:
             clause.object_referent_case = Case.THM if clause.function == Function.STA else Case.ACT
+
+        if clause.proper_noun:
+            clean_pn = clause.proper_noun.strip()
+            if clean_pn.lower() in _PROPER_NON_NAMES or (len(clean_pn) > 1 and clean_pn.isupper() and clean_pn.lower() != "mit"):
+                clause.proper_noun = None
 
         if not clause.proper_noun and clause.source_token:
             extracted_name = _extract_proper_noun(clause.source_token)
@@ -431,8 +463,34 @@ def _try_parse_sequence(text: str) -> TranslationPlan | None:
     return TranslationPlan(clauses=clauses, discourse_notes="Enumerated number/letter sequence")
 
 
+_VALID_CASES = {c.value for c in Case}
+_CASE_FALLBACK_ALIASES = {
+    "MOD": "INS",
+    "MAN": "INS",
+    "ADV": "SIT",
+    "CAUS": "EFF",
+    "COND": "PRN",
+    "POSS": "POS",
+    "OBJ": "THM",
+    "SUBJ": "ACT",
+    "NOM": "THM",
+    "ACC": "THM",
+    "AGNT": "ACT",
+    "PASS": "THM",
+}
+
+
+def _sanitize_case_value(val: Any, default: str = "THM") -> str:
+    if val is None:
+        return default
+    raw = str(val).strip().upper()
+    if raw in _VALID_CASES:
+        return raw
+    return _CASE_FALLBACK_ALIASES.get(raw, default)
+
+
 def _coerce_plan_payload(data: dict[str, Any], original_text: str = "") -> TranslationPlan:
-    # Promote Version values ('CPT') misplaced in `aspect` before Pydantic validates
+    # Promote Version values ('CPT') misplaced in `aspect` and sanitize invalid Case enums before Pydantic validates
     items = data.get("clauses") or data.get("formatives") or ([data] if "root_concept" in data else [])
     for item in items:
         if isinstance(item, dict):
@@ -442,12 +500,10 @@ def _coerce_plan_payload(data: dict[str, Any], original_text: str = "") -> Trans
                 if str(item.get("version", "")).upper() == "PRC":
                     item["version"] = "CPT"
                 item["aspect"] = "NONE"
-            if item.get("object_referent_case") is None:
-                item["object_referent_case"] = "THM"
-            if item.get("referent_case") is None:
-                item["referent_case"] = "DAT"
-            if item.get("proper_noun_case") is None:
-                item["proper_noun_case"] = "THM"
+            item["case"] = _sanitize_case_value(item.get("case"), "THM")
+            item["object_referent_case"] = _sanitize_case_value(item.get("object_referent_case"), "THM")
+            item["referent_case"] = _sanitize_case_value(item.get("referent_case"), "DAT")
+            item["proper_noun_case"] = _sanitize_case_value(item.get("proper_noun_case"), "THM")
 
     if "clauses" in data:
         plan = TranslationPlan.model_validate(data)

@@ -475,16 +475,19 @@ class MorphologicalCompiler:
             spec.is_framed
             or (spec.illocution != Illocution.IRG and spec.case not in (Case.THM, Case.ACT, Case.ERG))
         )
-        # Official New Ithkuil rule: `h` (FAC/CCN) is elided when `Vn` is empty
+        # Official New Ithkuil rule: `h` (FAC/CCN) is elided when `Vn` is empty.
+        # When Cn is non-default (Mood!=FAC or CaseScope!=CCN) and Aspect==NONE,
+        # Slot VIII must use default Series-1 Valence Vn='a' (MNO) so Cn never takes epenthetic 'ë'.
+        vn_for_cn = vn or "a"
         if is_framed_verb:
             if spec.case_scope == CaseScope.CCN and not vn:
                 cn = ""
             else:
-                cn = f"{vn}{SLOT_VIII_CASE_SCOPE_CN[spec.case_scope]}"
+                cn = f"{vn_for_cn}{SLOT_VIII_CASE_SCOPE_CN[spec.case_scope]}"
         elif spec.mood == Mood.FAC and not vn:
             cn = ""
         else:
-            cn = f"{vn}{SLOT_VIII_MOOD_CN[spec.mood]}"
+            cn = f"{vn_for_cn}{SLOT_VIII_MOOD_CN[spec.mood]}"
 
         if is_framed_verb:
             slot_ix = SLOT_IX_VC[spec.case]

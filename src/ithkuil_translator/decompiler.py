@@ -411,6 +411,18 @@ _IRREGULAR_PAST_EN = {
     "greet": "greeted",
     "study": "studied",
     "strike": "struck",
+    "permit": "permitted",
+    "admit": "admitted",
+    "submit": "submitted",
+    "commit": "committed",
+    "omit": "omitted",
+    "stop": "stopped",
+    "plan": "planned",
+    "occur": "occurred",
+    "refer": "referred",
+    "prefer": "preferred",
+    "deal": "dealt",
+    "arise": "arose",
 }
 
 _STATIVE_ADJ_EN = {
@@ -431,6 +443,23 @@ _STATIVE_ADJ_EN = {
     "cool": "cool",
     "usefulness": "useful",
     "useful": "useful",
+    "personal responsibility": "personally responsible",
+    "liability": "liable",
+    "provide": "provided",
+    "grant": "granted",
+    "permit": "permitted",
+    "obtain": "obtained",
+    "include": "included",
+    "limit": "limited",
+    "restrict": "restricted",
+    "furnish": "furnished",
+    "imply": "implied",
+    "associate": "associated",
+    "distribute": "distributed",
+    "publish": "published",
+    "modify": "modified",
+    "use": "used",
+    "sell": "sold",
 }
 
 
@@ -460,6 +489,14 @@ def _conjugate_ing_en(verb: str) -> str:
     if verb.endswith("e") and not verb.endswith("ee"):
         return f"{verb[:-1]}ing"
     return f"{verb}ing"
+
+
+def _conjugate_present_3sg_en(verb: str) -> str:
+    if len(verb) >= 2 and verb.endswith("y") and verb[-2] not in "aeiou":
+        return f"{verb[:-1]}ies"
+    if verb.endswith(("ch", "sh", "s", "x", "z", "o")):
+        return f"{verb}es"
+    return f"{verb}s"
 
 
 def _be_form(subj: str, is_past: bool) -> str:
@@ -573,7 +610,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             if is_past:
                 v_form = _conjugate_past_en(v_base)
             else:
-                v_form = f"{v_base}s" if subj_display in ("he/she", "it") else v_base
+                v_form = _conjugate_present_3sg_en(v_base) if subj_display in ("he/she", "it") else v_base
             if is_irg:
                 aux = "did" if is_past else ("does" if subj_display in ("he/she", "it") else "do")
                 core_en = f"{aux} {subj_display}{' not' if is_neg else ''} {deg}{v_base}?"
@@ -612,8 +649,9 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
                 Case.AVR: f"for fear of {noun_word}",
             }
             if spec.case in _noun_prep:
-                return _noun_prep[spec.case], True
-            return noun_word, False
+                out_np = _noun_prep[spec.case]
+                return (f"{out_np} {proper}" if proper else out_np), True
+            return (f"{noun_word} {proper}" if proper else noun_word), False
         else:
             pred = _STATIVE_ADJ_EN.get(base, base)
             if pred == "adequacy":
@@ -668,7 +706,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             core_en = f"{subj_display} {adv_str}{_conjugate_past_en(verb)}"
         else:
             if subj_display in ("he/she", "it", "one"):
-                v_pres = f"{verb}es" if verb.endswith(("ch", "sh", "s", "x", "z", "o")) else f"{verb}s"
+                v_pres = _conjugate_present_3sg_en(verb)
             else:
                 v_pres = verb
             core_en = f"{subj_display} {adv_str}{v_pres}"
@@ -696,6 +734,11 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
         core_en = f"{prefix_cond}{core_en}"
 
     if spec.is_framed:
+        purposive_prefix = (
+            "in order that "
+            if core_en.lower().startswith(("he/she ", "it ", "we ", "they ", "i ", "you ", "one "))
+            else "in order to "
+        )
         _frame_map = {
             Case.RLT: f"who/which {core_en}",
             Case.DSP: f"which {core_en}",
@@ -704,7 +747,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             Case.CMP: f"than {core_en}",
             Case.CON: f"although {core_en}",
             Case.AVR: f"lest {core_en}",
-            Case.PUR: f"in order to {core_en}",
+            Case.PUR: f"{purposive_prefix}{core_en}",
             Case.CNR: f"while {core_en}",
             Case.PCV: f"before {core_en}",
             Case.PCR: f"after {core_en}",
@@ -736,7 +779,7 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
         "of ", "with ", "at ", "using ", "in ", "toward ", "from ", "than ",
         "for ", "regarding ", "like ", "as ", "into ", "until ", "before ",
         "after ", "during ", "instead of ", "on behalf of ", "for fear of ",
-        "that ", "who/which ", "which ", "in order to ", "so that ", "lest ",
+        "that ", "who/which ", "which ", "in order to ", "in order that ", "so that ", "lest ",
     )
 
     out_parts: list[str] = []
