@@ -27,6 +27,7 @@ from .schemas import (
     Evidentiality,
     Formative,
     Function,
+    Illocution,
     Mood,
     PartOfSpeech,
     Perspective,
@@ -276,7 +277,7 @@ def _apply_stress_marker(core: str, final_v: str, pos: PartOfSpeech) -> tuple[st
     acute_map = {
         "a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú",
         "ä": "ä́", "ö": "ö́", "ü": "ǘ",
-        "ia": "iá", "ea": "eá", "ai": "aí", "au": "aú", "eu": "eú",
+        "ia": "iá", "ea": "eá", "ai": "aí", "au": "aú", "eu": "eú", "ei": "eí",
     }
     prefix = joined[:-len(final_v)]
     stressed_v = acute_map.get(final_v, final_v)
@@ -316,7 +317,10 @@ class MorphologicalCompiler:
         else:
             cn = f"{vn}{SLOT_VIII_MOOD_CN[spec.mood]}"
 
-        if spec.part_of_speech == PartOfSpeech.VERB and spec.case == Case.THM:
+        if spec.part_of_speech == PartOfSpeech.VERB and spec.illocution == Illocution.IRG:
+            slot_ix = "ei"
+            slot_ix_label = "ei (Vk:IRG)"
+        elif spec.part_of_speech == PartOfSpeech.VERB and spec.case == Case.THM:
             slot_ix = SLOT_IX_VK_EVIDENTIALITY[spec.evidentiality]
             slot_ix_label = f"{slot_ix} (Vk:{spec.evidentiality.value})"
         else:
@@ -364,7 +368,10 @@ class MorphologicalCompiler:
             gloss_parts.append(f"ASP:{spec.aspect.value}")
         if spec.agency_intent != AgencyIntent.NEUTRAL:
             gloss_parts.append(spec.agency_intent.value)
-        gloss_parts.append(f"{spec.mood.value}.{spec.evidentiality.value}")
+        if spec.illocution == Illocution.IRG:
+            gloss_parts.append(f"{spec.mood.value}.IRG")
+        else:
+            gloss_parts.append(f"{spec.mood.value}.{spec.evidentiality.value}")
         gloss_parts.append(spec.case.value)
         if cb:
             gloss_parts.append(f"[{spec.emotion_valence.value}]")

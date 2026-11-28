@@ -35,6 +35,7 @@ from .schemas import (
     Evidentiality,
     Formative,
     Function,
+    Illocution,
     Mood,
     PartOfSpeech,
     Perspective,
@@ -85,8 +86,12 @@ _REFERENT_SUBJECT_EN = {
 }
 
 _REVERSE_ENGLISH_SYSTEM_PROMPT = """You are a New Ithkuil (Ithkuil IV) to English Translator.
-You will be given a deterministic morphological breakdown (decompiled Slots II-X, root glosses, affixes with exact degrees, referentials, aspect, mood, evidentiality, polarity, case, and literal clause drafts).
-Synthesize a single fluent, natural, accurate English translation preserving every grammatical nuance from the morphological breakdown. Do NOT invent concepts not present in the slots. Output ONLY valid JSON:
+You will be given a deterministic morphological breakdown (decompiled Slots II-X, root glosses, affixes with exact degrees, referentials, illocution, aspect, mood, evidentiality, polarity, case, and literal clause drafts).
+Rules:
+1. Keep distinct sentences/utterances separate! For example, if one formative is a greeting ('salutation' + JOY) and the next has illocution='IRG' (a question about health/condition/adequacy of 'you'), render them as two natural sentences: "Hi! How are you?" (do NOT merge greetings and questions into one clause).
+2. Respect `illocution='IRG'` -> render as an English question ending in '?'.
+3. Note that `DLB.D9` ('deliberate') on a greeting or everyday verb simply indicates an intentional action — translate naturally ("Hi!" / "Hello!"), not awkwardly ("deliberately greeting").
+4. Do NOT invent concepts not grounded in the slots. Output ONLY valid JSON:
 {"english": "string", "notes": "optional brief note or null"}"""
 
 
@@ -363,6 +368,11 @@ def _render_english_clause(
         parts.append(bias_words[spec.emotion_valence])
 
     clause_str = " ".join(p for p in parts if p)
+    if spec.illocution == Illocution.IRG:
+        if spec.referent == "2m" and any(k in root_entry.gloss_en.lower() for k in ("healthiness", "adequacy")):
+            clause_str = f"how are you ({base_clean})?"
+        else:
+            clause_str = f"{clause_str}?"
     if spec.case == Case.RSN:
         return f"because {clause_str}"
     if spec.case == Case.EFF:
@@ -428,8 +438,18 @@ def decompile_formative(
             raise ValueError(f"Unable to segment Slots VII-VIII '{tail}' in '{word}'")
         affixes, aspect, mood = parsed_tail
 
-    # Slot IX: Vk (Evidentiality) on unframed main verbs when Vc would be THM ('a')
-    if pos == PartOfSpeech.VERB and final_v in _VK_REV:
+    # Slot IX: Vk (IRG or Evidentiality) on unframed main verbs vs Vc (Case)
+    illocution = Illocution.ASR
+    if pos == PartOfSpeech.VERB and final_v == "ei":
+        illocution = Illocution.IRG
+        evidentiality = Evidentiality.EXPERIENTIAL
+        case = Case.THM
+        slot_ix_label = "ei (Vk:IRG)"
+    elif pos == PartOfSpeech.VERB and final_v == "o" and function == Function.DYN:
+        evidentiality = Evidentiality.EXPERIENTIAL
+        case = Case.ACT
+        slot_ix_label = "o (Vc:ACT / Vk:ASSUMED)"
+    elif pos == PartOfSpeech.VERB and final_v in _VK_REV:
         evidentiality = _VK_REV[final_v]
         case = Case.THM
         slot_ix_label = f"{final_v} (Vk:{evidentiality.value})"
@@ -472,6 +492,7 @@ def decompile_formative(
         agency_intent=agency,
         evidentiality=evidentiality,
         mood=mood,
+        illocution=illocution,
         aspect=aspect,
         emotion_valence=emotion,
         case=case,
@@ -516,7 +537,10 @@ def decompile_formative(
         gloss_parts.append(f"ASP:{aspect.value}")
     if agency != AgencyIntent.NEUTRAL:
         gloss_parts.append(agency.value)
-    gloss_parts.append(f"{mood.value}.{evidentiality.value}")
+    if illocution == Illocution.IRG:
+        gloss_parts.append(f"{mood.value}.IRG")
+    else:
+        gloss_parts.append(f"{mood.value}.{evidentiality.value}")
     gloss_parts.append(case.value)
     if cb_str:
         gloss_parts.append(f"[{emotion.value}]")
@@ -587,6 +611,7 @@ def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSe
                 "agency": d.spec.agency_intent.value,
                 "evidentiality": d.spec.evidentiality.value,
                 "mood": d.spec.mood.value,
+                "illocution": d.spec.illocution.value,
                 "case": d.spec.case.value,
                 "referent": d.referential_gloss,
                 "bias": d.spec.emotion_valence.value,

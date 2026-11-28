@@ -34,6 +34,7 @@ from .schemas import (
     Evidentiality,
     Formative,
     Function,
+    Illocution,
     Mood,
     PartOfSpeech,
     Perspective,
@@ -63,6 +64,7 @@ REQUIRED JSON SCHEMA:
       "agency_intent": "NEUTRAL | ACCIDENTAL | DELIBERATE | FORCED",
       "evidentiality": "EXPERIENTIAL | HEARSAY | INFERENCE | ASSUMED",
       "mood": "FAC | SUB | ASR | DUB",
+      "illocution": "ASR | IRG",
       "aspect": "NONE | RTR | PRS | HAB | PRG | ICP | CNT | CSS",
       "emotion_valence": "NEUTRAL | SURPRISE | REGRET | ANGER | JOY | FEAR",
       "case": "THM | INS | ABS | AFF | EFF | ERG | ACT | DAT | POS | PRP | COM | LOC | RSN",
@@ -84,6 +86,7 @@ STRICT RULES:
    - "not", "didn't", "never", "without" set polarity="NEGATIVE", NOT mood="SUB" and NOT evidentiality="HEARSAY".
    - Use evidentiality="EXPERIENTIAL" and mood="FAC" for first-person or factual statements unless hearsay ("supposedly", "reportedly") or hypothetical ("if", "wish", "imagine") markers are present.
    - Use essence="NRM" for real events; use "RPV" ONLY for hypothetical/imaginary events.
+   - Questions (with '?' or WH-interrogatives like "How are you?", "Are you listening?") -> illocution="IRG". For "How are you?", use root_concept="healthiness" with illocution="IRG" and referent="2m".
    - "extremely", "very", "so", "terribly" -> intensity="EXTREME"; "quite", "pretty" -> "HIGH"; "slightly", "a bit", "somewhat" -> "LOW".
    - "yesterday", "ago", "last", "earlier", "used to" -> temporal_context="PAST"; "tomorrow", "will", "soon" -> "FUTURE".
    - Biological/emotional states (hunger, regret, tired, sick) -> agency_intent="NEUTRAL".
@@ -159,22 +162,31 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         if rc in CONCEPT_ALIASES and rc not in ROOT_LEXICON:
             clause.root_concept = CONCEPT_ALIASES[rc]
 
+        # Scope polarity & temporal_context to clause.source_token when available
+        src = (clause.source_token or "").lower()
+        check_text = src if (src and len(src) < len(lower) * 0.85) else lower
+        check_tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", check_text))
+
+        # Auto-detect Interrogative illocution (IRG) from '?' or WH-question opening
+        is_question_clause = "?" in check_text or bool(
+            re.match(r"^(?:how|what|who|whom|whose|where|when|why|which|are you|do you|did you|is it|were you)\b", check_text.strip())
+        )
+        if is_question_clause:
+            clause.illocution = Illocution.IRG
+            if "how are you" in check_text and clause.root_concept in ("adequacy", "efficiency", "condition", "state", "well"):
+                clause.root_concept = "healthiness"
+
+        if src and len(src) < len(lower) * 0.85:
+            neg_words = {"not", "no", "never", "without", "didn't", "don't", "doesn't", "haven't", "hasn't", "won't", "wasn't", "weren't"}
+            if clause.polarity == "NEGATIVE" and not (check_tokens & neg_words):
+                clause.polarity = "POSITIVE"
+
         if not has_hearsay and clause.evidentiality == Evidentiality.HEARSAY:
             clause.evidentiality = Evidentiality.EXPERIENTIAL
         if not has_subjunctive and clause.mood == Mood.SUB:
             clause.mood = Mood.FAC
         if not has_hypothetical and clause.essence == Essence.RPV:
             clause.essence = Essence.NRM
-
-        # Scope polarity & temporal_context to clause.source_token when available
-        src = (clause.source_token or "").lower()
-        check_text = src if (src and len(src) < len(lower) * 0.85) else lower
-        check_tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", check_text))
-
-        if src and len(src) < len(lower) * 0.85:
-            neg_words = {"not", "no", "never", "without", "didn't", "don't", "doesn't", "haven't", "hasn't", "won't", "wasn't", "weren't"}
-            if clause.polarity == "NEGATIVE" and not (check_tokens & neg_words):
-                clause.polarity = "POSITIVE"
 
         # #1 Guardrail: explicit past-tense detection on the clause (last night, -ed, had, irregular past)
         present_finite = {
@@ -704,11 +716,13 @@ class OfflineHeuristicParser:
         "very", "extremely", "so", "really", "quite", "pretty", "slightly", "somewhat", "too",
         "accidentally", "unfortunately", "regrettably", "apparently", "supposedly", "maybe", "perhaps",
         "probably", "alas", "wow", "oh", "actually", "honestly", "even", "then",
+        "how", "what", "who", "whom", "where", "why",
     }
 
     _STATIVE_LEMMAS = {
         "hunger", "hungry", "thirst", "thirsty", "sick", "tired", "sleep", "happy", "sad", "angry",
         "regret", "fear", "cold", "hot", "know", "understand", "remember", "like", "love", "hate",
+        "healthiness", "adequacy",
     }
 
     def _extract_predicate_lemma(self, tokens: list[str]) -> tuple[str, PartOfSpeech, Function]:
@@ -791,6 +805,12 @@ class OfflineHeuristicParser:
         elif any(w in lower for w in ("definitely", "certainly", "surely")):
             mood = Mood.ASR
 
+        illocution = (
+            Illocution.IRG
+            if ("?" in lower or re.match(r"^(?:how|what|who|where|when|why|are you|do you|did you)\b", lower))
+            else Illocution.ASR
+        )
+
         # Emotion
         if any(w in lower for w in ("unfortunately", "regrettably", "alas", "regret", "sorry")):
             emotion = EmotionValence.REGRET
@@ -808,7 +828,10 @@ class OfflineHeuristicParser:
         elif token_set & {"both", "pair", "two"}:
             configuration = Configuration.DPX
 
-        root_concept, pos, func = self._extract_predicate_lemma(tokens)
+        if "how are you" in lower:
+            root_concept, pos, func = "healthiness", PartOfSpeech.VERB, Function.STA
+        else:
+            root_concept, pos, func = self._extract_predicate_lemma(tokens)
 
         if root_concept in self._STATIVE_LEMMAS and agency == AgencyIntent.DELIBERATE:
             agency = AgencyIntent.NEUTRAL
@@ -836,6 +859,7 @@ class OfflineHeuristicParser:
             agency_intent=agency,
             evidentiality=evidentiality,
             mood=mood,
+            illocution=illocution,
             emotion_valence=emotion,
             case=case,
             source_token=clause_text.strip(),

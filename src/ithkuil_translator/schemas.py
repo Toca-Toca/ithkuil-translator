@@ -58,6 +58,11 @@ class Mood(str, Enum):
     DUB = "DUB"  # Dubitative
 
 
+class Illocution(str, Enum):
+    ASR = "ASR"  # Assertive (takes Validation Vk)
+    IRG = "IRG"  # Interrogative / Question (Vk = ei / eí)
+
+
 class EmotionValence(str, Enum):
     NEUTRAL = "NEUTRAL"
     SURPRISE = "SURPRISE"
@@ -120,6 +125,7 @@ class Formative(BaseModel):
     agency_intent: AgencyIntent = Field(default=AgencyIntent.NEUTRAL)
     evidentiality: Evidentiality = Field(default=Evidentiality.EXPERIENTIAL)
     mood: Mood = Field(default=Mood.FAC)
+    illocution: Illocution = Field(default=Illocution.ASR)
     aspect: Aspect = Field(default=Aspect.NONE)
     emotion_valence: EmotionValence = Field(default=EmotionValence.NEUTRAL)
     case: Case = Field(default=Case.THM)

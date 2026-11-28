@@ -642,3 +642,32 @@ def test_cli_to_en_offline_and_mock_gemini(capsys):
     assert rc2 == 0
     out2 = capsys.readouterr().out
     assert "Hi! How are you doing?" in out2
+
+
+def test_interrogative_irg_vk_roundtrip():
+    """Questions get official Slot IX Vk='ei' (eí) and decompile back as IRG questions."""
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.schemas import Illocution
+
+    compiler = MorphologicalCompiler()
+    q_spec = Formative(
+        root_concept="healthiness",
+        function=Function.STA,
+        illocution=Illocution.IRG,
+        referent="2m",
+        referent_case=Case.DAT,
+    )
+    compiled = compiler.compile_formative(q_spec)
+    assert compiled.full_phrase.endswith("eí")
+    assert "Vk:IRG" in compiled.slots["Slot IX (Vc/Vk - Case/Validation)"]
+
+    dec = decompile_sentence(f"attulurjó llh {compiled.full_phrase}")
+    assert len(dec.formatives) == 2
+    assert dec.formatives[0].spec.case == Case.ACT
+    assert dec.formatives[1].spec.illocution == Illocution.IRG
+    assert dec.formatives[1].root_entry.cr == "žf"
+    assert dec.formatives[1].literal_english.endswith("?")
+
+    # Verify offline parser flags questions as IRG automatically
+    plan = OfflineHeuristicParser().parse_plan("How are you?")
+    assert plan.clauses[0].illocution == Illocution.IRG
