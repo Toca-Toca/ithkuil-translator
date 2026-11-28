@@ -114,6 +114,9 @@ def _lookup_root_by_cr(cr: str) -> RootEntry:
             return ROOT_LEXICON["equivalence"]
         if "ie" in ROOT_LEXICON:
             return ROOT_LEXICON["ie"]
+    if cr == "gš":
+        if "mistake" in ROOT_LEXICON:
+            return ROOT_LEXICON["mistake"]
     for entry in ROOT_LEXICON.values():
         if entry.cr == cr:
             return entry
@@ -492,7 +495,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             if obj:
                 core_en = f"{core_en} {obj}"
         elif spec.part_of_speech == PartOfSpeech.NOUN and not spec.referent:
-            noun_word = base
+            noun_word = "memory" if base == "remember" else base
             if spec.case == Case.POS:
                 return f"of {noun_word}", True
             if spec.case == Case.COM:

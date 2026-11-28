@@ -48,5 +48,40 @@
     "cr": "fv",
     "gloss_en": "be",
     "gloss_id": "be"
+  },
+  "usefulness": {
+    "cr": "tţ",
+    "gloss_en": "usefulness",
+    "gloss_id": "usefulness"
+  },
+  "hide": {
+    "cr": "fp",
+    "gloss_en": "hide",
+    "gloss_id": "hide"
+  },
+  "correct": {
+    "cr": "fk",
+    "gloss_en": "correct",
+    "gloss_id": "correct"
+  },
+  "admit": {
+    "cr": "sz",
+    "gloss_en": "admit",
+    "gloss_id": "admit"
+  },
+  "scientist": {
+    "cr": "kn",
+    "gloss_en": "scientist",
+    "gloss_id": "scientist"
+  },
+  "student": {
+    "cr": "fz",
+    "gloss_en": "student",
+    "gloss_id": "student"
+  },
+  "wrong": {
+    "cr": "šb",
+    "gloss_en": "wrong",
+    "gloss_id": "wrong"
   }
 }
