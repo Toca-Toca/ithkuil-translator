@@ -323,5 +323,60 @@
     "cr": "mnt",
     "gloss_en": "mlg",
     "gloss_id": "mlg"
+  },
+  "november": {
+    "cr": "flš",
+    "gloss_en": "november",
+    "gloss_id": "november"
+  },
+  "28": {
+    "cr": "ţpt",
+    "gloss_en": "28",
+    "gloss_id": "28"
+  },
+  "2026": {
+    "cr": "grl",
+    "gloss_en": "2026",
+    "gloss_id": "2026"
+  },
+  "mystery": {
+    "cr": "zpn",
+    "gloss_en": "mystery",
+    "gloss_id": "mystery"
+  },
+  "flood": {
+    "cr": "šlf",
+    "gloss_en": "flood",
+    "gloss_id": "flood"
+  },
+  "log": {
+    "cr": "bnz",
+    "gloss_en": "log",
+    "gloss_id": "log"
+  },
+  "code": {
+    "cr": "ftd",
+    "gloss_en": "code",
+    "gloss_id": "code"
+  },
+  "month": {
+    "cr": "gks",
+    "gloss_en": "month",
+    "gloss_id": "month"
+  },
+  "year": {
+    "cr": "mnd",
+    "gloss_en": "year",
+    "gloss_id": "year"
+  },
+  "protocol": {
+    "cr": "vlš",
+    "gloss_en": "protocol",
+    "gloss_id": "protocol"
+  },
+  "terminal": {
+    "cr": "vrš",
+    "gloss_en": "terminal",
+    "gloss_id": "terminal"
   }
 }

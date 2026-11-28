@@ -123,6 +123,10 @@ STRICT RULES:
      - Formative 3: "territory" (part_of_speech="NOUN", case="THM", root_concept="territory")
    - Clauses with 'although', 'even though', 'despite' MUST use case="CON" (Concessive), NOT case="RSN" or "EFF"!
     - COMPOUND NOUNS (Noun1 + Noun2, e.g. "software engineering", "machine learning", "data science", "open source"): DO NOT drop the modifying noun! Emit BOTH the modifier noun (e.g. root_concept="software", part_of_speech="NOUN", case="POS") AND the head noun (e.g. root_concept="engineering", part_of_speech="NOUN", case="LOC"/"THM").
+    - DATES, TIMES, NUMBERS, & TECHNICAL ACRONYMS: NEVER drop clock times, calendar dates, numbers, or uppercase technical acronyms (e.g., "9 PM", "November 28, 2026", "HTTP", "ASCII", "API", "JSON").
+      * Emit numbers 0..100 explicitly (`root_concept="9"`, `part_of_speech="NOUN"`, or for 11..99 `root_concept="8"` + `extra_affixes=["TNX:D2"]`).
+      * Preserve month names ("November"), 4-digit years ("2026"), and technical acronyms ("HTTP", "ASCII") via `proper_noun` on a matching head noun (e.g. `root_concept="month", proper_noun="November"`, `root_concept="year", proper_noun="2026"`, `root_concept="request", proper_noun="HTTP"`, `root_concept="code", proper_noun="ASCII"`).
+      * NEVER put sentence-initial ordinary adjectives/nouns like "Mysterious" or "Sudden" into `proper_noun`!
 7. SWITCH-REFERENCE ANAPHORA & OBVIATION (DISTINCT 3RD-PERSON PARTICIPANTS):
    - When a sentence has TWO distinct 3rd-person animate entities (e.g. "The scientist who corrected the student admitted that she had been wrong"):
      DO NOT map both to `3ma`! Assign the primary entity (the scientist) to `3ma` and the secondary entity (the student) to `3ob` (Obviative).
@@ -201,16 +205,37 @@ _PROPER_NON_NAMES = {
 }
 
 
+_ADJ_OR_ABSTRACT_SUFFIXES = (
+    "ous", "ful", "less", "ive", "able", "ible", "tion", "sion", "ness", "ity", "ment", "ing",
+)
+
+
+def _is_common_non_proper_noun(tok: str) -> bool:
+    """Return True if a capitalized word is an ordinary English word/adjective rather than a proper name."""
+    low = tok.strip().lower()
+    if not low or low in _PROPER_NON_NAMES or low in ROOT_LEXICON or low in CONCEPT_ALIASES:
+        return True
+    if len(low) >= 5 and low.endswith(_ADJ_OR_ABSTRACT_SUFFIXES):
+        return True
+    return False
+
+
 def _extract_proper_noun(text: str) -> str | None:
     """Extract a person/place proper name from an English clause (e.g. 'Yanto', 'Tacco', 'Clara')."""
     if not text:
         return None
-    for tok in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
+    for idx, tok in enumerate(re.findall(r"[A-Za-z][A-Za-z'-]*", text)):
         # Ignore ALL-CAPS boilerplate/headers (e.g. 'WITHOUT', 'IN', 'SOFTWARE')
         if tok.isupper():
             continue
-        if tok[0].isupper() and tok.lower() not in _PROPER_NON_NAMES and len(tok) >= 2:
-            return tok
+        if not tok[0].isupper() or len(tok) < 2:
+            continue
+        if _is_common_non_proper_noun(tok):
+            continue
+        # At sentence/clause start (idx == 0), also skip typical -ed/-ly/-ic/-al modifiers
+        if idx == 0 and len(tok) >= 5 and tok.lower().endswith(("ed", "ly", "ic", "al", "ary", "ory")):
+            continue
+        return tok
     return None
 
 
@@ -239,6 +264,21 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
 
     for clause in plan.clauses:
         rc = clause.root_concept.strip().lower()
+        # Convert standalone numeric root concepts (11..99 -> unit + TNX; 4-digit years -> 'year' + Carrier)
+        if rc.isdigit():
+            n_val = int(rc)
+            if 11 <= n_val <= 99:
+                tens, unit = divmod(n_val, 10)
+                clause.root_concept = str(unit)
+                clause.part_of_speech = PartOfSpeech.NOUN
+                tnx_code = f"TNX:D{tens}"
+                if tnx_code not in clause.extra_affixes:
+                    clause.extra_affixes.append(tnx_code)
+            elif 1000 <= n_val <= 9999:
+                clause.proper_noun = clause.proper_noun or rc
+                clause.root_concept = "year"
+                clause.part_of_speech = PartOfSpeech.NOUN
+            rc = clause.root_concept.strip().lower()
         # Disambiguate English homonyms by part of speech before alias lookup
         if clause.part_of_speech == PartOfSpeech.VERB:
             if rc in ("watch", "watched", "watching"):
@@ -415,7 +455,18 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
 
         if clause.proper_noun:
             clean_pn = clause.proper_noun.strip()
-            if clean_pn.lower() in _PROPER_NON_NAMES or (len(clean_pn) > 1 and clean_pn.isupper() and clean_pn.lower() != "mit"):
+            low_pn = clean_pn.lower()
+            rc_low = clause.root_concept.strip().lower()
+            shares_root = len(rc_low) >= 4 and (low_pn == rc_low or low_pn.startswith(rc_low[:4]) or rc_low.startswith(low_pn[:4]))
+            # Preserve genuine names, calendar months (November), years (2026), and concise acronyms (MIT, HTTP, ASCII)
+            is_short_acronym = clean_pn.isupper() and 2 <= len(clean_pn) <= 6 and low_pn not in _PROPER_NON_NAMES
+            is_calendar_token = low_pn in {
+                "january", "february", "march", "april", "may", "june",
+                "july", "august", "september", "october", "november", "december",
+            }
+            if is_short_acronym or is_calendar_token or clean_pn.isdigit():
+                clause.proper_noun = clean_pn
+            elif _is_common_non_proper_noun(clean_pn) or shares_root or (len(clean_pn) > 1 and clean_pn.isupper()):
                 clause.proper_noun = None
 
         if not clause.proper_noun and clause.source_token:

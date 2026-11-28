@@ -1172,6 +1172,54 @@ def test_passive_involved_no_past_bleed_and_svg_8_glyphs_per_row(tmp_path: Path)
     assert png_out.exists() and png_out.stat().st_size > 5000
 
 
+def test_sentence_initial_adj_proper_noun_filter_and_dates_acronyms() -> None:
+    from ithkuil_translator.parser import _extract_proper_noun, _normalize_plan_semantics
+    from ithkuil_translator.schemas import TranslationPlan
+
+    # Sentence-initial adjectives/common nouns like "Mysterious" must NOT become Carrier proper nouns
+    assert _extract_proper_noun("Mysterious") is None
+    assert _extract_proper_noun("Mysterious HTTP requests are flooding my logs.") is None
+
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="mystery",
+                part_of_speech=PartOfSpeech.NOUN,
+                proper_noun="Mysterious",
+                case=Case.POS,
+                source_token="Mysterious",
+            ),
+            Formative(
+                root_concept="request",
+                part_of_speech=PartOfSpeech.NOUN,
+                proper_noun="HTTP",
+                case=Case.ACT,
+                source_token="HTTP requests",
+            ),
+            Formative(
+                root_concept="28",
+                part_of_speech=PartOfSpeech.NOUN,
+                case=Case.THM,
+                source_token="28",
+            ),
+            Formative(
+                root_concept="2026",
+                part_of_speech=PartOfSpeech.NOUN,
+                case=Case.THM,
+                source_token="2026",
+            ),
+        ]
+    )
+    norm = _normalize_plan_semantics(plan, "November 28, 2026. Mysterious HTTP requests.")
+    assert norm.clauses[0].proper_noun is None
+    assert norm.clauses[1].proper_noun == "HTTP"
+    assert norm.clauses[2].root_concept in ("8", "eight")
+    assert "TNX:D2" in norm.clauses[2].extra_affixes
+    assert norm.clauses[3].root_concept == "year"
+    assert norm.clauses[3].proper_noun == "2026"
+
+
+
 
 
 
