@@ -301,7 +301,7 @@ function cleanToken(tok) {
   return tok.replace(/^[.,!?;:"]+|[.,!?;:"]+$/g, '');
 }
 
-function validateSentence(text) {
+function validateSentence(text, includeParsed = false) {
   const rawTokens = text.trim().split(/\s+/).map(cleanToken).filter(Boolean);
   const results = [];
   let skipNextAsProperNoun = false;
@@ -331,12 +331,33 @@ function validateSentence(text) {
       if (parsed.type === 'CAR' || g.short === '[CAR]' || (g.short && g.short.toLowerCase().includes('carrier'))) {
         skipNextAsProperNoun = true;
       }
-      results.push({
+      const entry = {
         word,
         ok: true,
         kind: parsed.type || 'WORD',
         gloss: g.short,
-      });
+      };
+      if (includeParsed) {
+        entry.glossFull = g.full;
+        entry.parsed = {
+          type: parsed.type || null,
+          shortcut: parsed.shortcut || null,
+          stem: parsed.stem ?? null,
+          version: parsed.version || null,
+          root: parsed.root || null,
+          ca: parsed.ca || null,
+          case: parsed.case || null,
+          illocutionValidation: parsed.illocutionValidation || null,
+          referents: parsed.referents || null,
+          slotVAffixes: parsed.slotVAffixes || [],
+          slotVIIAffixes: parsed.slotVIIAffixes || [],
+          vn: parsed.vn || null,
+          cn: parsed.cn || null,
+          mood: parsed.mood || null,
+          caseScope: parsed.caseScope || null,
+        };
+      }
+      results.push(entry);
     } else {
       results.push({
         word,
@@ -505,8 +526,12 @@ if (modeIdx !== -1) {
   const handwritten = args.includes('--handwritten');
   const includeSvg = args.includes('--include-svg');
   console.log(JSON.stringify(generateScriptSvg(text, outPath, { handwritten, title, includeSvg, perRow }), null, 2));
+} else if (args.includes('--parse')) {
+  const parseIdx = args.indexOf('--parse');
+  const text = parseIdx !== -1 ? args[parseIdx + 1] || '' : args.join(' ');
+  console.log(JSON.stringify(validateSentence(text, true), null, 2));
 } else {
   const valIdx = args.indexOf('--validate');
   const text = valIdx !== -1 ? args[valIdx + 1] || '' : args.join(' ');
-  console.log(JSON.stringify(validateSentence(text), null, 2));
+  console.log(JSON.stringify(validateSentence(text, false), null, 2));
 }

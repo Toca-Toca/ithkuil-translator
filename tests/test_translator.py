@@ -1220,6 +1220,25 @@ def test_sentence_initial_adj_proper_noun_filter_and_dates_acronyms() -> None:
     assert norm.clauses[3].proper_noun == "2026"
 
 
+def test_official_new_ithkuil_shortcuts_and_ithkuil_2011_error() -> None:
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.svg_script import has_official_script_renderer
+
+    # Ithkuil 2011 (III) tone diacritics produce a clear, helpful error
+    with pytest.raises(ValueError, match="Ithkuil 2011"):
+        decompile_sentence("ˉQe ˉkéi'iulöt' izap'alarxondü tu skhal ˉqau.")
+
+    if not has_official_script_renderer():
+        pytest.skip("Node.js + @zsnout/ithkuil not available")
+
+    # Official New Ithkuil IV sentence using Slot I w/y shortcuts, Type-2 affixes, ADM, and 2m-POS
+    dec = decompile_sentence("Wezvwaušburdóu  yaizxra  sai.")
+    assert len(dec.formatives) == 3
+    assert "fox" in dec.natural_english.lower()
+    assert "your" in dec.natural_english.lower() and "fork" in dec.natural_english.lower()
+
+
+
 
 
 

@@ -339,7 +339,11 @@ def main(argv: list[str] | None = None) -> int:
         print()
 
         if args.svg:
-            compiled_for_svg = [compiler.compile_formative(f.spec) for f in decoded.formatives]
+            compiled_for_svg = (
+                [compiler.compile_formative(f.spec) for f in decoded.formatives if f.root_entry.cr != "-"]
+                if args.script_style == "grid" or not decoded.formatives
+                else []
+            )
             _export_script_file(
                 args.svg,
                 args.text,

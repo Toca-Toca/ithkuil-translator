@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+from pathlib import Path
 import re
+import shutil
+import subprocess
 import unicodedata
 from typing import Any
 
@@ -1282,64 +1285,315 @@ class DecompiledSentence:
     notes: str | None = None
 
 
+_Z_VALIDATOR_PATH = Path(__file__).resolve().parents[2] / "tools" / "zsnout-validator" / "validate.mjs"
+
+_Z_REFERENT_POSS = {
+    "1m": "my",
+    "2m": "your",
+    "3ma": "his/her",
+    "3mi": "its",
+    "1p": "our",
+    "2p": "your (plural)",
+    "3pa": "their",
+    "3ob": "the other's",
+    "3rdp": "the former's",
+}
+
+_Z_ILLOCUTION_HINT = {
+    "ADM": "Watch out / Beware",
+    "DIR": "Please / Must",
+    "DEC": "Declared",
+    "IRG": "Question",
+    "HOR": "Let/Should",
+    "CNJ": "If only",
+    "OPT": "Hopefully",
+}
+
+
+def _clean_z_quoted_gloss(text: str) -> str:
+    """Shorten taxonomic parentheticals like 'fox (genus Vulpes...)' -> 'fox'."""
+    no_paren = re.sub(r"\s*\([^)]*\)", "", text).strip()
+    primary = no_paren.split(";")[0].split("/")[0].strip()
+    return primary or text.strip()
+
+
+def _decompile_sentence_via_zsnout(text: str) -> list[DecompiledFormative] | None:
+    """Fallback parser via bundled @zsnout/ithkuil for official Slot I w/y shortcuts, Type-2 affixes, & adjuncts."""
+    if not (
+        shutil.which("node")
+        and _Z_VALIDATOR_PATH.is_file()
+        and (_Z_VALIDATOR_PATH.parent / "node_modules" / "@zsnout" / "ithkuil").exists()
+    ):
+        return None
+
+    proc = subprocess.run(
+        ["node", str(_Z_VALIDATOR_PATH), "--parse", text.strip()],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+
+    payload = json.loads(proc.stdout)
+    words = payload.get("words") or []
+    if not words or not payload.get("ok"):
+        bad = [w.get("word") for w in words if not w.get("ok")]
+        if bad:
+            raise ValueError(
+                f"Invalid New Ithkuil (Ithkuil IV) word(s) {bad} — could not parse in Python or @zsnout/ithkuil."
+            )
+        return None
+
+    results: list[DecompiledFormative] = []
+    idx = 0
+    while idx < len(words):
+        w = words[idx]
+        word_str = w["word"]
+        p = w.get("parsed") or {}
+        gloss_short = w.get("gloss") or word_str
+        gloss_full = w.get("glossFull") or gloss_short
+
+        # Handle standalone referentials (e.g. 'sai' = 2m-POS -> 'your')
+        if p.get("referents"):
+            ref_raw = str(p["referents"][0]).split(":")[0]
+            case_code = str(p.get("case") or "THM")
+            case_enum = Case(case_code) if case_code in {c.value for c in Case} else Case.THM
+            if case_enum == Case.POS and ref_raw in _Z_REFERENT_POSS:
+                lit = _Z_REFERENT_POSS[ref_raw]
+            else:
+                lit = _REFERENT_SUBJECT_EN.get(ref_raw, ref_raw)
+            spec = Formative(
+                root_concept="referent",
+                part_of_speech=PartOfSpeech.NOUN,
+                function=Function.STA,
+                case=case_enum,
+                referent=ref_raw if ref_raw in _REFERENT_SUBJECT_EN else None,
+                source_token=word_str,
+            )
+            results.append(
+                DecompiledFormative(
+                    source_phrase=word_str,
+                    root_entry=RootEntry(cr="-", gloss_en=lit, gloss_id=lit),
+                    spec=spec,
+                    slots={
+                        "Parser": "@zsnout/ithkuil (Personal Referential)",
+                        "Referents": ", ".join(p["referents"]),
+                        "Case": case_enum.value,
+                    },
+                    stress="referential",
+                    gloss=gloss_short,
+                    affixes=[],
+                    referential_gloss=gloss_short,
+                    literal_english=lit,
+                )
+            )
+            idx += 1
+            continue
+
+        # Carrier pair (hl+Vc <Name>)
+        if w.get("kind") == "CAR" and idx + 1 < len(words) and words[idx + 1].get("kind") == "PROPER_NOUN":
+            name_tok = words[idx + 1]["word"]
+            results.append(
+                DecompiledFormative(
+                    source_phrase=f"{word_str} {name_tok}",
+                    root_entry=RootEntry(cr="s", gloss_en=name_tok, gloss_id=name_tok),
+                    spec=Formative(root_concept="name", proper_noun=name_tok, source_token=f"{word_str} {name_tok}"),
+                    slots={"Carrier": f"{word_str} {name_tok}"},
+                    stress="carrier",
+                    gloss=f"CAR:{name_tok}",
+                    literal_english=name_tok,
+                )
+            )
+            idx += 2
+            continue
+
+        # Standard / Shortcut Formative (UNF/C, UNF/K, FRM)
+        m_root = re.search(r"“([^”]+)”", gloss_short)
+        raw_root_gloss = m_root.group(1) if m_root else (p.get("root") or word_str)
+        clean_root = _clean_z_quoted_gloss(raw_root_gloss)
+
+        aff_quotes = re.findall(r"‘([^’]+)’", gloss_short)
+        raw_affs = (p.get("slotVAffixes") or []) + (p.get("slotVIIAffixes") or [])
+        decoded_affs: list[DecodedAffix] = []
+        aff_phrases: list[str] = []
+        for a_idx, a_obj in enumerate(raw_affs):
+            cs = str(a_obj.get("cs") or "aff")
+            deg = int(a_obj.get("degree") or 1)
+            meaning = aff_quotes[a_idx] if a_idx < len(aff_quotes) else cs
+            short_aff = _clean_z_quoted_gloss(meaning.replace("[affirmation contrary to suggestion otherwise]", "").strip())
+            aff_phrases.append(short_aff)
+            decoded_affs.append(DecodedAffix(abbr=cs.upper(), cs=cs, degree=deg, form=cs, meaning=meaning))
+
+        ca = p.get("ca") or {}
+        essence = Essence.RPV if ca.get("essence") == "RPV" else Essence.NRM
+        case_str = str(p.get("case") or "THM")
+        case_enum = Case(case_str) if case_str in {c.value for c in Case} else Case.THM
+        vk_code = str(p.get("illocutionValidation") or "")
+        is_verb = p.get("type") == "UNF/K"
+        pos_enum = PartOfSpeech.VERB if is_verb else PartOfSpeech.NOUN
+        illoc = Illocution.IRG if vk_code == "IRG" else Illocution.ASR
+
+        stem_num = int(p.get("stem") or 1)
+        version_enum = Version.CPT if p.get("version") == "CPT" else Version.PRC
+        cr_code = str(p.get("root") or word_str[:3])
+
+        spec = Formative(
+            root_concept=clean_root,
+            part_of_speech=pos_enum,
+            essence=essence,
+            version=version_enum,
+            function=Function.DYN if is_verb else Function.STA,
+            illocution=illoc,
+            case=case_enum,
+            stem=max(0, min(3, stem_num)),
+            source_token=word_str,
+        )
+
+        # Build concise literal English phrase from root + affixes + illocution/essence
+        lit_parts: list[str] = []
+        if vk_code in _Z_ILLOCUTION_HINT:
+            lit_parts.append(f"[{_Z_ILLOCUTION_HINT[vk_code]}]")
+        if essence == Essence.RPV:
+            lit_parts.append("(representative/imagined)")
+        lit_parts.extend(aff_phrases)
+        lit_parts.append(clean_root)
+        lit_str = " ".join(lit_parts)
+
+        slots: dict[str, str] = {
+            "Parser": "@zsnout/ithkuil (Full Official Grammar)",
+            "Type / Shortcut": f"{p.get('type') or 'WORD'}" + (f" (Shortcut {p['shortcut']})" if p.get("shortcut") else ""),
+            "Slot II (Stem/Version)": f"Stem {stem_num}, {version_enum.value}",
+            "Slot III (Cr - Root)": f"{cr_code} ({raw_root_gloss})",
+        }
+        if ca:
+            slots["Slot VI (Ca)"] = ", ".join(f"{k}={v}" for k, v in ca.items())
+        if decoded_affs:
+            slots["Affixes (Slots V/VII)"] = ", ".join(f"{a.cs}:{a.degree} ({_clean_z_quoted_gloss(a.meaning)})" for a in decoded_affs)
+        if vk_code:
+            slots["Slot IX (Vk)"] = vk_code
+        else:
+            slots["Slot IX (Vc)"] = case_enum.value
+
+        results.append(
+            DecompiledFormative(
+                source_phrase=word_str,
+                root_entry=RootEntry(cr=cr_code, gloss_en=raw_root_gloss, gloss_id=raw_root_gloss),
+                spec=spec,
+                slots=slots,
+                stress=f"@zsnout ({p.get('type') or 'WORD'})",
+                gloss=gloss_full,
+                affixes=decoded_affs,
+                literal_english=lit_str,
+            )
+        )
+        idx += 1
+
+    return results
+
+
+def _render_zsnout_natural_english(decoded: list[DecompiledFormative]) -> str:
+    """Produce readable deterministic English from @zsnout/ithkuil-parsed formatives."""
+    chunks: list[str] = []
+    i = 0
+    while i < len(decoded):
+        cur = decoded[i]
+        # Attach post-posed possessive referential ("fork" + "your" -> "your fork")
+        if (
+            i + 1 < len(decoded)
+            and decoded[i + 1].root_entry.cr == "-"
+            and decoded[i + 1].spec.case == Case.POS
+            and cur.root_entry.cr != "-"
+        ):
+            chunks.append(f"{decoded[i + 1].literal_english} {cur.literal_english}")
+            i += 2
+            continue
+        chunks.append(cur.literal_english)
+        i += 1
+    out = "; ".join(chunks)
+    if out:
+        out = out[0].upper() + out[1:] + "."
+    return out
+
+
 def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSentence:
     """Decompile a New Ithkuil sentence/phrase into slots, literal English, and optional fluent English."""
+    if any(ch in text for ch in ("\u02c9", "\u02c7", "\u02cb")):
+        raise ValueError(
+            "Input appears to be Ithkuil 2011 (Ithkuil III) containing tone diacritics (e.g. 'ˉ'); "
+            "this translator only supports New Ithkuil (Ithkuil IV)."
+        )
+
     raw_tokens = [t.strip(".,!?;:\"'") for t in text.strip().split() if t.strip(".,!?;:\"'")]
     if not raw_tokens:
         raise ValueError("Input New Ithkuil text must not be empty")
 
     decoded: list[DecompiledFormative] = []
-    idx = 0
-    while idx < len(raw_tokens):
-        ref_tok: str | None = None
-        obj_ref_tok: str | None = None
+    used_zsnout_fallback = False
+    try:
+        idx = 0
+        while idx < len(raw_tokens):
+            ref_tok: str | None = None
+            obj_ref_tok: str | None = None
 
-        if (
-            idx + 2 < len(raw_tokens)
-            and _parse_referential_token(raw_tokens[idx]) is not None
-            and _parse_referential_token(raw_tokens[idx + 1]) is not None
-        ):
-            ref_tok = raw_tokens[idx]
-            obj_ref_tok = raw_tokens[idx + 1]
-            idx += 2
-        elif idx + 1 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
-            ref_tok = raw_tokens[idx]
-            idx += 1
-
-        word_tok = raw_tokens[idx]
-        idx += 1
-
-        bias_tok: str | None = None
-        if idx < len(raw_tokens) and raw_tokens[idx].lower() in _CB_REV:
-            bias_tok = raw_tokens[idx]
-            idx += 1
-
-        if not obj_ref_tok and idx < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
-            is_last = (idx + 1 == len(raw_tokens))
-            is_followed_by_carrier = (idx + 1 < len(raw_tokens) and raw_tokens[idx + 1].lower().startswith("hl"))
-            is_followed_by_next_subject = (idx + 2 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx + 1]) is not None)
-            if is_last or is_followed_by_carrier or is_followed_by_next_subject:
-                obj_ref_tok = raw_tokens[idx]
+            if (
+                idx + 2 < len(raw_tokens)
+                and _parse_referential_token(raw_tokens[idx]) is not None
+                and _parse_referential_token(raw_tokens[idx + 1]) is not None
+            ):
+                ref_tok = raw_tokens[idx]
+                obj_ref_tok = raw_tokens[idx + 1]
+                idx += 2
+            elif idx + 1 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
+                ref_tok = raw_tokens[idx]
                 idx += 1
 
-        carrier_pair: tuple[str, str] | None = None
-        if idx + 1 < len(raw_tokens) and _parse_carrier_pair(raw_tokens[idx], raw_tokens[idx + 1]) is not None:
-            carrier_pair = (raw_tokens[idx], raw_tokens[idx + 1])
-            idx += 2
+            word_tok = raw_tokens[idx]
+            idx += 1
 
-        decoded.append(
-            decompile_formative(
-                word_tok,
-                referent_token=ref_tok,
-                object_referent_token=obj_ref_tok,
-                bias_token=bias_tok,
-                carrier_tokens=carrier_pair,
+            bias_tok: str | None = None
+            if idx < len(raw_tokens) and raw_tokens[idx].lower() in _CB_REV:
+                bias_tok = raw_tokens[idx]
+                idx += 1
+
+            if not obj_ref_tok and idx < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
+                is_last = (idx + 1 == len(raw_tokens))
+                is_followed_by_carrier = (idx + 1 < len(raw_tokens) and raw_tokens[idx + 1].lower().startswith("hl"))
+                is_followed_by_next_subject = (idx + 2 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx + 1]) is not None)
+                if is_last or is_followed_by_carrier or is_followed_by_next_subject:
+                    obj_ref_tok = raw_tokens[idx]
+                    idx += 1
+
+            carrier_pair: tuple[str, str] | None = None
+            if idx + 1 < len(raw_tokens) and _parse_carrier_pair(raw_tokens[idx], raw_tokens[idx + 1]) is not None:
+                carrier_pair = (raw_tokens[idx], raw_tokens[idx + 1])
+                idx += 2
+
+            decoded.append(
+                decompile_formative(
+                    word_tok,
+                    referent_token=ref_tok,
+                    object_referent_token=obj_ref_tok,
+                    bias_token=bias_tok,
+                    carrier_tokens=carrier_pair,
+                )
             )
-        )
+    except ValueError as py_exc:
+        fallback_decoded = _decompile_sentence_via_zsnout(text)
+        if not fallback_decoded:
+            raise py_exc
+        decoded = fallback_decoded
+        used_zsnout_fallback = True
 
     literal = "; ".join(d.literal_english for d in decoded)
-    natural = _render_natural_english_python(decoded)
-    notes: str | None = "Deterministic rule-based New Ithkuil -> English synthesis"
+    natural = _render_zsnout_natural_english(decoded) if used_zsnout_fallback else _render_natural_english_python(decoded)
+    notes: str | None = (
+        "Parsed via bundled @zsnout/ithkuil (Slot I shortcuts/extended grammar)"
+        if used_zsnout_fallback
+        else "Deterministic rule-based New Ithkuil -> English synthesis"
+    )
 
     # Optional fluent English realization only when an explicit LLM parser is passed
     if llm_parser is not None and hasattr(llm_parser, "_chat_json"):
