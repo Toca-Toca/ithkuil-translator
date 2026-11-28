@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from html import escape
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import textwrap
+import time
 import xml.etree.ElementTree as ET
 
 from .morphology import CompiledFormative
@@ -692,9 +694,19 @@ def _rasterize_svg_to_png(svg_content: str, out_path: str | Path) -> Path:
     render_node(root, 0.0, 0.0, "#0f172a", None, 1.0)
 
     final_img = img.resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
-    target = Path(out_path)
+    target = Path(out_path).resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
-    final_img.save(target, format="PNG")
+    buf = BytesIO()
+    final_img.save(buf, format="PNG")
+    data = buf.getvalue()
+    for attempt in range(3):
+        try:
+            target.write_bytes(data)
+            return target
+        except OSError:
+            if attempt == 2:
+                raise
+            time.sleep(0.05)
     return target
 
 

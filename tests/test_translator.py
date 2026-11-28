@@ -1238,6 +1238,38 @@ def test_official_new_ithkuil_shortcuts_and_ithkuil_2011_error() -> None:
     assert "your" in dec.natural_english.lower() and "fork" in dec.natural_english.lower()
 
 
+def test_stability_no_hallucinated_tme_hab_and_project_identity() -> None:
+    from ithkuil_translator.lexicon import lookup_root
+    from ithkuil_translator.parser import _normalize_plan_semantics
+    from ithkuil_translator.schemas import Aspect, TranslationPlan
+
+    assert lookup_root("project").gloss_en == "project"
+
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="finish",
+                function=Function.DYN,
+                temporal_context="PAST",
+                extra_affixes=["TME:D1", "EXS:D1"],
+                source_token="I also finished my weekly project today",
+            ),
+            Formative(
+                root_concept="laughter",
+                function=Function.DYN,
+                temporal_context="PRESENT",
+                aspect=Aspect.HAB,
+                source_token="hahaha",
+            ),
+        ]
+    )
+    norm = _normalize_plan_semantics(plan, "I also finished my weekly project today, hahaha")
+    assert "TME:D1" not in norm.clauses[0].extra_affixes
+    assert norm.clauses[1].aspect == Aspect.NONE
+    assert norm.clauses[1].temporal_context == "PRESENT"
+
+
+
 
 
 

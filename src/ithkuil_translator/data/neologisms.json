@@ -378,5 +378,65 @@
     "cr": "vrš",
     "gloss_en": "terminal",
     "gloss_id": "terminal"
+  },
+  "exhaust": {
+    "cr": "gkb",
+    "gloss_en": "exhaust",
+    "gloss_id": "exhaust"
+  },
+  "mother": {
+    "cr": "zkf",
+    "gloss_en": "mother",
+    "gloss_id": "mother"
+  },
+  "pregnant": {
+    "cr": "slr",
+    "gloss_en": "pregnant",
+    "gloss_id": "pregnant"
+  },
+  "sibling": {
+    "cr": "ntp",
+    "gloss_en": "sibling",
+    "gloss_id": "sibling"
+  },
+  "father": {
+    "cr": "šnt",
+    "gloss_en": "father",
+    "gloss_id": "father"
+  },
+  "keeper": {
+    "cr": "ptm",
+    "gloss_en": "keeper",
+    "gloss_id": "keeper"
+  },
+  "polish": {
+    "cr": "lmd",
+    "gloss_en": "polish",
+    "gloss_id": "polish"
+  },
+  "approach": {
+    "cr": "vnţ",
+    "gloss_en": "approach",
+    "gloss_id": "approach"
+  },
+  "world": {
+    "cr": "šnv",
+    "gloss_en": "world",
+    "gloss_id": "world"
+  },
+  "week": {
+    "cr": "nkb",
+    "gloss_en": "week",
+    "gloss_id": "week"
+  },
+  "project": {
+    "cr": "dmk",
+    "gloss_en": "project",
+    "gloss_id": "project"
+  },
+  "laugh": {
+    "cr": "tpk",
+    "gloss_en": "laugh",
+    "gloss_id": "laugh"
   }
 }

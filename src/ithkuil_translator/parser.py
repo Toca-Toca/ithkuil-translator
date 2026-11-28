@@ -136,6 +136,7 @@ STRICT RULES:
    - Complement clauses after verbs of cognition/speech ("admitted that she had been wrong", "knows that ..."): emit the complement VERB with `is_framed=true, case="THM"`.
    - Temporal / Purposive / Aversive / Concessive subordinate verbs: set `is_framed=true` with `CNR` (while), `PCV` (before), `PCR` (after), `PUR` (in order to), `AVR` (lest/for fear of), `CON` (although).
    - Comparative targets ("more useful than X", "faster than Y"): emit X/Y with `case="CMP"`.
+   - LEFT-TO-RIGHT ORDER & NO UNPROMPTED AFFIXES: Emit `clauses` in the EXACT left-to-right order of the English input (keep trailing reactions like ", hahaha" at the END, never moved first!). Do NOT attach `TME` (early/late) or `HAB` (habitual) unless explicit words like "early", "late", "usually", "repeatedly", or "used to" appear.
    - Output ONLY valid JSON matching the schema. No extra text."""
 
 SYSTEM_PROMPT_SINGLE = SYSTEM_PROMPT_PLAN
@@ -395,11 +396,27 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         elif (
             sentence_has_past
             and clause.temporal_context == "PRESENT"
-            and clause.root_concept != "salutation"
+            and clause.root_concept not in ("salutation", "laughter", "laugh", "joy")
             and not (check_tokens & present_finite)
         ):
             # Participial / appositive fragments inside a past-tense sentence inherit PAST
             clause.temporal_context = "PAST"
+
+        # Strip hallucinated early-timing TME:D1..D4 affixes unless explicit earliness cues exist
+        tme_early_cues = ("early", "earlier", "soon", "already", "ahead", "premature")
+        if clause.extra_affixes and not any(c in check_text for c in tme_early_cues):
+            clause.extra_affixes = [
+                aff for aff in clause.extra_affixes
+                if aff.upper() not in ("TME:D1", "TME:D2", "TME:D3", "TME:D4")
+            ]
+
+        # Strip hallucinated HAB ('used to' / 'repeatedly') unless explicit habitual cues exist
+        hab_cues = {"repeatedly", "usually", "always", "often", "habitually"}
+        has_hab_cue = bool(check_tokens & hab_cues) or any(
+            p in check_text for p in ("used to", "every day", "every week", "every night", "every time")
+        )
+        if clause.aspect == Aspect.HAB and not has_hab_cue:
+            clause.aspect = Aspect.NONE
 
         # Detect basic Aspect if omitted by the LLM
         if clause.aspect == Aspect.NONE:
@@ -868,7 +885,7 @@ class GeminiSemanticParser:
         self,
         model: str = DEFAULT_GEMINI_MODEL,
         api_key: str | None = None,
-        temperature: float = 0.1,
+        temperature: float = 0.0,
         max_retries: int = 1,
         endpoint: str = GEMINI_OPENAI_URL,
     ) -> None:
