@@ -194,13 +194,14 @@ def _render_glyph_group(compiled: CompiledFormative, cx: float, cy: float) -> st
         tags.append(spec.intensity)
     label_gloss = escape(" | ".join(tags))
 
+    word_size = 11 if len(compiled.full_phrase) > 15 else 13
     return f"""  <g class="ithkuil-glyph">
     <rect x="{cx - 58}" y="{cy - 68}" width="116" height="136" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
     <path d="{spine}" fill="none" stroke="#0f172a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
     {top}
     {mid}
     {bot}
-    <text x="{cx}" y="{cy + 86}" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="13" font-weight="700" fill="#0f172a">{label_word}</text>
+    <text x="{cx}" y="{cy + 86}" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="{word_size}" font-weight="700" fill="#0f172a">{label_word}</text>
     <text x="{cx}" y="{cy + 103}" text-anchor="middle" font-family="Segoe UI, Inter, sans-serif" font-size="10" fill="#475569">{label_gloss}</text>
   </g>"""
 

@@ -141,6 +141,14 @@ class Formative(BaseModel):
         default=Case.DAT,
         description="Case for the Referential (e.g. DAT/THM for experiencer, ACT for agent)",
     )
+    proper_noun: Optional[str] = Field(
+        default=None,
+        description="Proper name or foreign word framed via official Carrier Adjunct (hl + Vc), e.g. 'Yanto', 'Tacco'",
+    )
+    proper_noun_case: Case = Field(
+        default=Case.THM,
+        description="Case Vc for the Carrier Adjunct (e.g. THM='a', ACT='o', DAT='ü', LOC='ia')",
+    )
     stem: int = Field(default=1, ge=1, le=3, description="Root stem (1, 2, or 3)")
     source_token: Optional[str] = Field(
         default=None,

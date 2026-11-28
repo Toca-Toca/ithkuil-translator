@@ -70,7 +70,9 @@ REQUIRED JSON SCHEMA:
       "case": "THM | INS | ABS | AFF | EFF | ERG | ACT | DAT | POS | PRP | COM | LOC | RSN",
       "extra_affixes": ["optional official Cs/abbr codes with optional :D1..D9, e.g. 'TME:D7' (late), 'TD1:D7' (long duration), 'FRQ:D7' (frequently)"],
       "referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null",
-      "referent_case": "DAT | THM | ACT | EFF | RSN | LOC"
+      "referent_case": "DAT | THM | ACT | EFF | RSN | LOC",
+      "proper_noun": "string or null (person/place/foreign proper name in the clause, e.g. 'Yanto', 'Tacco', 'Clara')",
+      "proper_noun_case": "THM | ACT | ERG | DAT | LOC | ABS | INS | COM"
     }
   ],
   "discourse_notes": "string or null"
@@ -94,7 +96,9 @@ STRICT RULES:
    - Pronouns: "I"/"me"->"1m", "you"->"2m", "he"/"she"->"3ma", "it"->"3mi", "we"/"us"->"1p", "they"->"3pa".
 4. MULTI-SENTENCE INPUT & LEXICAL CHOICE:
    - When the input contains multiple sentences (separated by '.', '!', '?'), output 1-3 clauses per sentence to represent each sentence's key predicate(s). Do NOT collapse the entire input into 3-4 total clauses.
-   - Prefer unambiguous base words: use 'observe'/'see' instead of 'watch' (when watching), 'write' instead of 'type' (when typing text), 'aim'/'channel' instead of 'target' (verb).
+   - NEVER drop an opening greeting ("Hi", "Hello") in a compound/multi-clause sentence — emit a separate clause with root_concept="salutation".
+   - PROPER NOUNS: Whenever a clause contains a person's name, nickname, or place name (e.g. "Yanto", "Tacco", "Clara", "Budi"), preserve it in "proper_noun" and set "proper_noun_case" (use THM for named/called objects like "Yanto"/"Tacco", ACT/ERG for acting agents, LOC for places).
+   - Prefer unambiguous base words: use 'observe'/'see' instead of 'watch' (when watching), 'write' instead of 'type' (when typing text), 'aim'/'channel' instead of 'target' (verb), 'name' instead of 'call' (naming someone).
    - Do NOT create separate clauses for individual adjectives, prepositions, or bare time durations like "For six years" (instead, attach duration affixes like 'TME:D7' or 'TD1:D7' to the main verb's `extra_affixes`).
    - Output ONLY valid JSON matching the schema. No extra text."""
 
@@ -122,6 +126,30 @@ def _detect_referent(text: str) -> str | None:
         return "3pa"
     if tokens & {"he", "him", "his", "she", "her", "hers"}:
         return "3ma"
+    return None
+
+
+_PROPER_NON_NAMES = {
+    "i", "i'm", "i've", "i'd", "hi", "hello", "hey", "how", "what", "who", "whom", "whose",
+    "where", "when", "why", "which", "the", "a", "an", "it", "it's", "she", "he", "they",
+    "we", "you", "this", "that", "these", "those", "my", "her", "his", "their", "our", "your",
+    "are", "is", "was", "were", "am", "do", "did", "does", "can", "could", "will", "would",
+    "alas", "oh", "wow", "for", "most", "as", "hands", "whoever", "whatever", "last",
+    "yesterday", "today", "tomorrow", "now", "because", "although", "though", "since",
+    "while", "until", "if", "however", "nor", "no", "not", "english", "new", "ithkuil",
+    "cape", "atlantic", "earth", "earth's", "monday", "tuesday", "wednesday", "thursday",
+    "friday", "saturday", "sunday", "january", "february", "march", "april", "may",
+    "june", "july", "august", "september", "october", "november", "december",
+}
+
+
+def _extract_proper_noun(text: str) -> str | None:
+    """Extract a person/place proper name from an English clause (e.g. 'Yanto', 'Tacco', 'Clara')."""
+    if not text:
+        return None
+    for tok in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
+        if tok[0].isupper() and tok.lower() not in _PROPER_NON_NAMES and len(tok) >= 2:
+            return tok
     return None
 
 
@@ -271,6 +299,17 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             # Otherwise leave as None for 3rd-person / inanimate subjects
         if clause.referent is not None:
             clause.referent_case = Case.DAT if clause.function == Function.STA else Case.ACT
+
+        if not clause.proper_noun and clause.source_token:
+            extracted_name = _extract_proper_noun(clause.source_token)
+            if extracted_name:
+                clause.proper_noun = extracted_name
+                if re.search(rf"\b(?:is|named|call(?:ed)?(?:\s+me)?)\s+{re.escape(extracted_name)}\b", clause.source_token, re.IGNORECASE):
+                    clause.proper_noun_case = Case.THM
+                elif clause.function == Function.DYN and clause.referent is None:
+                    clause.proper_noun_case = Case.ACT
+                else:
+                    clause.proper_noun_case = Case.THM
 
     return plan
 
@@ -846,6 +885,9 @@ class OfflineHeuristicParser:
         else:
             case = Case.THM
 
+        proper_noun = _extract_proper_noun(clause_text)
+        proper_noun_case = Case.ACT if (proper_noun and func == Function.DYN and not re.search(rf"\b(?:is|named|call(?:ed)?(?:\s+me)?)\s+{re.escape(proper_noun)}\b", clause_text, re.IGNORECASE)) else Case.THM
+
         return Formative(
             root_concept=root_concept,
             part_of_speech=pos,
@@ -863,6 +905,8 @@ class OfflineHeuristicParser:
             illocution=illocution,
             emotion_valence=emotion,
             case=case,
+            proper_noun=proper_noun,
+            proper_noun_case=proper_noun_case,
             source_token=clause_text.strip(),
         )
 

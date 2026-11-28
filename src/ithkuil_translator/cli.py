@@ -234,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"--- Formative #{idx}: {item.source_phrase} ---")
             if item.referential_gloss:
                 print(f"Referent: {item.referential_gloss}")
+            if item.carrier_gloss:
+                print(f"Carrier : {item.carrier_gloss}")
             print(f"Gloss   : {item.gloss}")
             print(f"Literal : {item.literal_english}")
             print(f"Stress  : {item.stress}")
@@ -280,6 +282,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--- Formative #{idx}: {item.full_phrase} ---")
         if item.referential:
             print(f"Referent: {item.referential.word} ({item.referential.gloss})")
+        if item.carrier:
+            print(f"Carrier : {item.carrier.word} ({item.carrier.gloss})")
         print(f"Gloss   : {item.gloss}")
         print(f"Stress  : {item.stress}")
         print("JSON    :", json.dumps(item.spec.model_dump(mode="json"), ensure_ascii=False))

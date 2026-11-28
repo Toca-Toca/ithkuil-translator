@@ -213,6 +213,14 @@ class CompiledReferential:
 
 
 @dataclass(frozen=True)
+class CompiledCarrierAdjunct:
+    word: str
+    proper_noun: str
+    case: Case
+    gloss: str
+
+
+@dataclass(frozen=True)
 class CompiledFormative:
     word: str
     root_entry: RootEntry
@@ -221,12 +229,17 @@ class CompiledFormative:
     gloss: str
     spec: Formative
     referential: CompiledReferential | None = None
+    carrier: CompiledCarrierAdjunct | None = None
 
     @property
     def full_phrase(self) -> str:
+        parts = []
         if self.referential:
-            return f"{self.referential.word} {self.word}"
-        return self.word
+            parts.append(self.referential.word)
+        parts.append(self.word)
+        if self.carrier:
+            parts.append(self.carrier.word)
+        return " ".join(parts)
 
 
 _TYPE1_DEGREE_VOWELS: dict[int, str] = {
@@ -297,12 +310,26 @@ def _compile_referential(referent: str | None, case: Case) -> CompiledReferentia
     )
 
 
+def _compile_carrier(proper_noun: str | None, case: Case) -> CompiledCarrierAdjunct | None:
+    if not proper_noun or not proper_noun.strip():
+        return None
+    cleaned = proper_noun.strip()
+    vc = SLOT_IX_VC[case]
+    return CompiledCarrierAdjunct(
+        word=f"hl{vc} {cleaned}",
+        proper_noun=cleaned,
+        case=case,
+        gloss=f"CAR:{cleaned}.{case.value}",
+    )
+
+
 class MorphologicalCompiler:
     """Deterministic official New Ithkuil (Ithkuil IV) compiler from Formative / TranslationPlan."""
 
     def compile_formative(self, spec: Formative) -> CompiledFormative:
         root_entry = lookup_root(spec.root_concept)
         referential = _compile_referential(spec.referent, spec.referent_case)
+        carrier = _compile_carrier(spec.proper_noun, spec.proper_noun_case)
 
         vv = SLOT_II_VV[(spec.stem, spec.version)]
         cr = root_entry.cr
@@ -351,6 +378,8 @@ class MorphologicalCompiler:
             "Slot IX (Vc/Vk - Case/Validation)": slot_ix_label,
             "Slot X (Cb - Bias)": cb or "∅",
         }
+        if carrier:
+            slots["Carrier Adjunct (hl+Vc)"] = f"{carrier.word} ({carrier.gloss})"
 
         gloss_parts = [
             root_entry.gloss_en.upper(),
@@ -374,7 +403,9 @@ class MorphologicalCompiler:
             gloss_parts.append(f"{spec.mood.value}.{spec.evidentiality.value}")
         gloss_parts.append(spec.case.value)
         if cb:
-            gloss_parts.append(f"[{spec.emotion_valence.value}]")
+            gloss_parts.append(f"[{emotion_val}]" if False else f"[{spec.emotion_valence.value}]")
+        if carrier:
+            gloss_parts.append(carrier.gloss)
 
         return CompiledFormative(
             word=full_word,
@@ -384,6 +415,7 @@ class MorphologicalCompiler:
             gloss="-".join(gloss_parts),
             spec=spec,
             referential=referential,
+            carrier=carrier,
         )
 
     def compile_plan(self, plan: TranslationPlan) -> list[CompiledFormative]:

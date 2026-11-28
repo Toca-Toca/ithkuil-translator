@@ -705,3 +705,41 @@ def test_interrogative_irg_vk_roundtrip():
     # Verify offline parser flags questions as IRG automatically
     plan = OfflineHeuristicParser().parse_plan("How are you?")
     assert plan.clauses[0].illocution == Illocution.IRG
+
+
+def test_carrier_adjunct_proper_nouns_roundtrip():
+    """Proper names compile via official Carrier Adjunct (hl+Vc) and round-trip cleanly."""
+    from ithkuil_translator.decompiler import decompile_sentence
+
+    parser = OfflineHeuristicParser()
+    compiler = MorphologicalCompiler()
+    plan = parser.parse_plan("Hi, my name is Yanto, you can call me Tacco")
+    assert plan.clauses[1].proper_noun == "Yanto"
+    assert plan.clauses[2].proper_noun == "Tacco"
+
+    compiled = compiler.compile_plan(plan)
+    ith_phrase = " ".join(c.full_phrase for c in compiled)
+    assert "hla Yanto" in ith_phrase
+    assert "hla Tacco" in ith_phrase
+
+    dec = decompile_sentence(ith_phrase)
+    assert dec.formatives[1].spec.proper_noun == "Yanto"
+    assert dec.formatives[2].spec.proper_noun == "Tacco"
+    assert "Yanto" in dec.natural_english
+    assert "Tacco" in dec.natural_english
+
+    # Agentive proper noun (e.g. Budi) uses hlo (ACT/ERG) and becomes subject in English
+    budi_spec = Formative(
+        root_concept="drop",
+        function=Function.DYN,
+        temporal_context="PAST",
+        agency_intent=AgencyIntent.ACCIDENTAL,
+        case=Case.ERG,
+        proper_noun="Budi",
+        proper_noun_case=Case.ACT,
+    )
+    budi_compiled = compiler.compile_formative(budi_spec)
+    assert "hlo Budi" in budi_compiled.full_phrase
+    budi_dec = decompile_sentence(budi_compiled.full_phrase)
+    assert budi_dec.formatives[0].spec.proper_noun == "Budi"
+    assert "Budi accidentally dropped" in budi_dec.natural_english

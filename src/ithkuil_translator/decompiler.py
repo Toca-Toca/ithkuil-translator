@@ -166,6 +166,7 @@ class DecompiledFormative:
     gloss: str
     affixes: list[DecodedAffix] = field(default_factory=list)
     referential_gloss: str | None = None
+    carrier_gloss: str | None = None
     literal_english: str = ""
 
 
@@ -373,6 +374,10 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
 
     base = _clean_root_label(root_entry)
     subj = _REFERENT_SUBJECT_EN.get(spec.referent, "") if spec.referent else ""
+    proper = spec.proper_noun or ""
+    use_proper_as_subj = bool(proper and not subj and spec.proper_noun_case in (Case.ACT, Case.ERG))
+    if use_proper_as_subj:
+        subj = proper
     is_past = spec.temporal_context == "PAST"
     is_future = spec.temporal_context == "FUTURE"
     is_neg = spec.polarity == "NEGATIVE"
@@ -494,6 +499,8 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
 
     if affix_notes:
         core_en = f"{core_en} ({', '.join(affix_notes)})"
+    if proper and not use_proper_as_subj:
+        core_en = f"{core_en} {proper}"
     if spec.emotion_valence != EmotionValence.NEUTRAL:
         emo_map = {
             EmotionValence.JOY: "joyfully",
@@ -647,13 +654,31 @@ def _render_english_clause(
         return f"at/where {clause_str}"
     if spec.case == Case.INS:
         return f"using {clause_str}"
+    if spec.proper_noun:
+        return f"{clause_str} {spec.proper_noun}"
     return clause_str
+
+
+def _parse_carrier_pair(adj_tok: str, name_tok: str) -> tuple[str, Case, str] | None:
+    """Parse an official New Ithkuil Carrier Adjunct (hl + Vc) + proper noun."""
+    cleaned = unicodedata.normalize("NFC", adj_tok.strip().lower())
+    if not cleaned.startswith("hl") or len(cleaned) < 3:
+        return None
+    vc = cleaned[2:]
+    if vc not in _VC_REV:
+        return None
+    case = _VC_REV[vc]
+    name = name_tok.strip()
+    if not name:
+        return None
+    return name, case, f"CAR:{name}.{case.value}"
 
 
 def decompile_formative(
     word: str,
     referent_token: str | None = None,
     bias_token: str | None = None,
+    carrier_tokens: tuple[str, str] | None = None,
 ) -> DecompiledFormative:
     """Deterministically parse a single New Ithkuil formative (plus optional referential & bias)."""
     core, final_v, pos, stress_desc = _strip_final_stress(word)
@@ -740,6 +765,16 @@ def decompile_formative(
             emotion = _CB_REV[cb_clean]
             cb_str = cb_clean
 
+    proper_noun: str | None = None
+    proper_noun_case = Case.THM
+    carrier_gloss: str | None = None
+    carrier_str = ""
+    if carrier_tokens:
+        parsed_car = _parse_carrier_pair(carrier_tokens[0], carrier_tokens[1])
+        if parsed_car:
+            proper_noun, proper_noun_case, carrier_gloss = parsed_car
+            carrier_str = f"{carrier_tokens[0]} {proper_noun}"
+
     agency, intensity, polarity, temporal, extra_affixes = _apply_affixes_to_spec(affixes)
     spec_is_timeless = (
         pos == PartOfSpeech.NOUN
@@ -770,8 +805,10 @@ def decompile_formative(
         extra_affixes=extra_affixes,
         referent=referent_code,  # type: ignore[arg-type]
         referent_case=referent_case,
+        proper_noun=proper_noun,
+        proper_noun_case=proper_noun_case,
         stem=stem,
-        source_token=" ".join(p for p in (referent_token, word, bias_token) if p),
+        source_token=" ".join(p for p in (referent_token, word, bias_token, carrier_str) if p),
     )
 
     vn_str = SLOT_VIII_VN_ASPECT[aspect]
@@ -791,6 +828,8 @@ def decompile_formative(
         "Slot IX (Vc/Vk - Case/Validation)": slot_ix_label,
         "Slot X (Cb - Bias)": cb_str or "∅",
     }
+    if carrier_gloss:
+        slots["Carrier Adjunct (hl+Vc)"] = f"{carrier_str} ({carrier_gloss})"
 
     gloss_parts = [
         root_entry.gloss_en.upper(),
@@ -815,6 +854,8 @@ def decompile_formative(
     gloss_parts.append(case.value)
     if cb_str:
         gloss_parts.append(f"[{emotion.value}]")
+    if carrier_gloss:
+        gloss_parts.append(carrier_gloss)
 
     literal_en = _render_english_clause(root_entry, spec, affixes)
     return DecompiledFormative(
@@ -826,6 +867,7 @@ def decompile_formative(
         gloss="-".join(gloss_parts),
         affixes=affixes,
         referential_gloss=referent_gloss,
+        carrier_gloss=carrier_gloss,
         literal_english=literal_en,
     )
 
@@ -861,7 +903,19 @@ def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSe
             bias_tok = raw_tokens[idx]
             idx += 1
 
-        decoded.append(decompile_formative(word_tok, referent_token=ref_tok, bias_token=bias_tok))
+        carrier_pair: tuple[str, str] | None = None
+        if idx + 1 < len(raw_tokens) and _parse_carrier_pair(raw_tokens[idx], raw_tokens[idx + 1]) is not None:
+            carrier_pair = (raw_tokens[idx], raw_tokens[idx + 1])
+            idx += 2
+
+        decoded.append(
+            decompile_formative(
+                word_tok,
+                referent_token=ref_tok,
+                bias_token=bias_tok,
+                carrier_tokens=carrier_pair,
+            )
+        )
 
     literal = "; ".join(d.literal_english for d in decoded)
     natural = _render_natural_english_python(decoded)
