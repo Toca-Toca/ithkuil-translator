@@ -609,6 +609,11 @@ def test_decompiler_greeting_and_roundtrip_morphology():
         recompiled = compiler.compile_formative(dec_item.spec)
         assert recompiled.full_phrase == orig.full_phrase
 
+    # Verify primary roots resolve accurately for hungry / eat
+    dec_hungry = decompile_sentence("lü aktalüţmá lo ätļulöräktö́")
+    assert "hungry" in dec_hungry.natural_english.lower()
+    assert "didn't eat" in dec_hungry.natural_english.lower()
+
 
 def test_decompiler_numbers_zero_to_hundred():
     """Numbers 0..10, 11..99 (TNX), and 100 must decompile back to exact digits."""

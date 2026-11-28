@@ -98,14 +98,10 @@ Rules:
 
 
 def _lookup_root_by_cr(cr: str) -> RootEntry:
-    """Resolve an official Cr consonant cluster back to its RootEntry."""
-    best: RootEntry | None = None
+    """Resolve an official Cr consonant cluster back to its primary RootEntry."""
     for entry in ROOT_LEXICON.values():
         if entry.cr == cr:
-            if best is None or len(entry.gloss_en) > len(best.gloss_en):
-                best = entry
-    if best is not None:
-        return best
+            return entry
     return RootEntry(cr=cr, gloss_en=cr, gloss_id=cr, is_neologism=True)
 
 
