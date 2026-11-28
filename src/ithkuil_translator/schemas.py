@@ -141,6 +141,14 @@ class Formative(BaseModel):
         default=Case.DAT,
         description="Case for the Referential (e.g. DAT/THM for experiencer, ACT for agent)",
     )
+    object_referent: Optional[ReferentType] = Field(
+        default=None,
+        description="Object personal referent for transitive clauses (e.g. '2m' in 'I hate you')",
+    )
+    object_referent_case: Case = Field(
+        default=Case.THM,
+        description="Case for the Object Referential (e.g. THM for theme/patient, ACT for agent/undergoer)",
+    )
     proper_noun: Optional[str] = Field(
         default=None,
         description="Proper name or foreign word framed via official Carrier Adjunct (hl + Vc), e.g. 'Yanto', 'Tacco'",

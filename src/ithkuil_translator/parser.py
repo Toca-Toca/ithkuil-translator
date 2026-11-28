@@ -69,8 +69,10 @@ REQUIRED JSON SCHEMA:
       "emotion_valence": "NEUTRAL | SURPRISE | REGRET | ANGER | JOY | FEAR",
       "case": "THM | INS | ABS | AFF | EFF | ERG | ACT | DAT | POS | PRP | COM | LOC | RSN",
       "extra_affixes": ["optional official Cs/abbr codes with optional :D1..D9, e.g. 'TME:D7' (late), 'TD1:D7' (long duration), 'FRQ:D7' (frequently)"],
-      "referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null",
+      "referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null (subject/agent/experiencer)",
       "referent_case": "DAT | THM | ACT | EFF | RSN | LOC",
+      "object_referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null (direct object/theme, e.g. '2m' in 'I hate you')",
+      "object_referent_case": "THM | ACT | DAT",
       "proper_noun": "string or null (person/place/foreign proper name in the clause, e.g. 'Yanto', 'Tacco', 'Clara')",
       "proper_noun_case": "THM | ACT | ERG | DAT | LOC | ABS | INS | COM"
     }
@@ -115,18 +117,33 @@ def _extract_json_text(raw: str) -> str:
 
 
 def _detect_referent(text: str) -> str | None:
-    tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", text.lower()))
-    if tokens & {"i", "me", "my", "myself", "i'm", "i've", "i'd"}:
-        return "1m"
-    if tokens & {"you", "your", "yourself", "you're"}:
-        return "2m"
-    if tokens & {"we", "us", "our", "ourselves", "we're"}:
-        return "1p"
-    if tokens & {"they", "them", "their", "themselves", "they're"}:
-        return "3pa"
-    if tokens & {"he", "him", "his", "she", "her", "hers"}:
-        return "3ma"
-    return None
+    subj, _ = _detect_subject_and_object_referents(text)
+    return subj
+
+
+def _detect_subject_and_object_referents(text: str) -> tuple[str | None, str | None]:
+    raw_tokens = re.findall(r"[a-zA-Z0-9_'-]+", text.lower())
+    found: list[str] = []
+    for tok in raw_tokens:
+        if tok in {"i", "my", "myself", "i'm", "i've", "i'd", "me"}:
+            found.append("1m")
+        elif tok in {"you", "your", "yourself", "you're"}:
+            found.append("2m")
+        elif tok in {"we", "our", "ourselves", "we're", "us"}:
+            found.append("1p")
+        elif tok in {"they", "their", "themselves", "they're", "them"}:
+            found.append("3pa")
+        elif tok in {"he", "his", "she", "her", "hers", "him"}:
+            found.append("3ma")
+        elif tok in {"it", "its"}:
+            found.append("3mi")
+    if not found:
+        return None, None
+    if len(found) == 1:
+        return found[0], None
+    subj = found[0]
+    obj = next((p for p in found[1:] if p != subj), found[1] if len(found) > 1 else None)
+    return subj, obj
 
 
 _PROPER_NON_NAMES = {
@@ -299,8 +316,18 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
                 if not (check_tokens & inanimate_subj):
                     clause.referent = sentence_ref
             # Otherwise leave as None for 3rd-person / inanimate subjects
+        # Multi-referent detection for transitive clauses (e.g. "I hate you" -> referent="1m", object_referent="2m")
+        det_subj, det_obj = _detect_subject_and_object_referents(clause.source_token or check_text)
+        if det_subj and not clause.referent:
+            clause.referent = det_subj
+        if det_obj and not clause.object_referent:
+            clause.object_referent = det_obj
+            clause.object_referent_case = Case.THM if clause.function == Function.STA else Case.ACT
+
         if clause.referent is not None:
             clause.referent_case = Case.DAT if clause.function == Function.STA else Case.ACT
+        if clause.object_referent is not None:
+            clause.object_referent_case = Case.THM if clause.function == Function.STA else Case.ACT
 
         if not clause.proper_noun and clause.source_token:
             extracted_name = _extract_proper_noun(clause.source_token)

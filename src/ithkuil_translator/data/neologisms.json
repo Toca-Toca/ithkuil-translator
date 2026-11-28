@@ -18,5 +18,10 @@
     "cr": "td",
     "gloss_en": "verify",
     "gloss_id": "verify"
+  },
+  "annoy": {
+    "cr": "zr",
+    "gloss_en": "annoy",
+    "gloss_id": "annoy"
   }
 }

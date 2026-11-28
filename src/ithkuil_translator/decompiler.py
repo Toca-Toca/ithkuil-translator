@@ -85,6 +85,16 @@ _REFERENT_SUBJECT_EN = {
     "3pa": "they",
 }
 
+_REFERENT_OBJECT_EN = {
+    "1m": "me",
+    "2m": "you",
+    "3ma": "him/her",
+    "3mi": "it",
+    "1p": "us",
+    "2p": "you all",
+    "3pa": "them",
+}
+
 _REVERSE_ENGLISH_SYSTEM_PROMPT = """You are a New Ithkuil (Ithkuil IV) to English Translator.
 You will be given a deterministic morphological breakdown (decompiled Slots II-X, root glosses, affixes with exact degrees, referentials, illocution, aspect, mood, evidentiality, polarity, case, and literal clause drafts).
 Rules:
@@ -169,6 +179,7 @@ class DecompiledFormative:
     gloss: str
     affixes: list[DecodedAffix] = field(default_factory=list)
     referential_gloss: str | None = None
+    object_referential_gloss: str | None = None
     carrier_gloss: str | None = None
     literal_english: str = ""
 
@@ -382,6 +393,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
 
     base = _clean_root_label(root_entry)
     subj = _REFERENT_SUBJECT_EN.get(spec.referent, "") if spec.referent else ""
+    obj = _REFERENT_OBJECT_EN.get(spec.object_referent, "") if spec.object_referent else ""
     proper = spec.proper_noun or ""
     use_proper_as_subj = bool(proper and not subj and spec.proper_noun_case in (Case.ACT, Case.ERG))
     if use_proper_as_subj:
@@ -455,6 +467,24 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
                 core_en = f"it {'didn\'t' if is_past else 'doesn\'t'} {adv_pre}sound{deg_adv}"
             else:
                 core_en = f"it {adv_pre}{'sounded' if is_past else 'sounds'}{deg_adv}"
+        elif base in ("hate", "love", "like", "detest", "fear") and spec.part_of_speech == PartOfSpeech.VERB:
+            v_base = base
+            if is_past:
+                v_form = _conjugate_past_en(v_base)
+            else:
+                v_form = f"{v_base}s" if subj_display in ("he/she", "it") else v_base
+            if is_irg:
+                aux = "did" if is_past else ("does" if subj_display in ("he/she", "it") else "do")
+                core_en = f"{aux} {subj_display}{' not' if is_neg else ''} {deg}{v_base}?"
+            elif is_neg:
+                aux = "didn't" if is_past else ("doesn't" if subj_display in ("he/she", "it") else "don't")
+                core_en = f"{subj_display} {aux}{adv_str} {deg}{v_base}"
+            elif is_future:
+                core_en = f"{subj_display} will{' not' if is_neg else ''}{adv_str} {deg}{v_base}"
+            else:
+                core_en = f"{subj_display}{adv_str} {deg}{v_form}"
+            if obj:
+                core_en = f"{core_en} {obj}"
         else:
             pred = _STATIVE_ADJ_EN.get(base, base)
             if pred == "adequacy":
@@ -504,6 +534,8 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
 
         if deg:
             core_en = f"{core_en} ({deg.strip()})"
+        if obj:
+            core_en = f"{core_en} {obj}"
 
     if affix_notes:
         core_en = f"{core_en} ({', '.join(affix_notes)})"
@@ -633,6 +665,9 @@ def _render_english_clause(
     else:
         parts.append(base_clean)
 
+    if spec.object_referent:
+        parts.append(_REFERENT_OBJECT_EN.get(spec.object_referent, spec.object_referent))
+
     for aff in affixes:
         if aff.abbr in ("FRQ", "TME", "TD1", "TD2", "TNX"):
             short_m = aff.meaning.split(";")[0].split("/")[0].strip()
@@ -685,6 +720,7 @@ def _parse_carrier_pair(adj_tok: str, name_tok: str) -> tuple[str, Case, str] | 
 def decompile_formative(
     word: str,
     referent_token: str | None = None,
+    object_referent_token: str | None = None,
     bias_token: str | None = None,
     carrier_tokens: tuple[str, str] | None = None,
 ) -> DecompiledFormative:
@@ -765,6 +801,14 @@ def decompile_formative(
         if parsed_ref:
             referent_code, referent_case, referent_gloss = parsed_ref
 
+    obj_referent_code: str | None = None
+    obj_referent_case = Case.THM
+    obj_referent_gloss: str | None = None
+    if object_referent_token:
+        parsed_obj = _parse_referential_token(object_referent_token)
+        if parsed_obj:
+            obj_referent_code, obj_referent_case, obj_referent_gloss = parsed_obj
+
     emotion = EmotionValence.NEUTRAL
     cb_str = ""
     if bias_token:
@@ -813,10 +857,12 @@ def decompile_formative(
         extra_affixes=extra_affixes,
         referent=referent_code,  # type: ignore[arg-type]
         referent_case=referent_case,
+        object_referent=obj_referent_code,  # type: ignore[arg-type]
+        object_referent_case=obj_referent_case,
         proper_noun=proper_noun,
         proper_noun_case=proper_noun_case,
         stem=stem,
-        source_token=" ".join(p for p in (referent_token, word, bias_token, carrier_str) if p),
+        source_token=" ".join(p for p in (referent_token, word, bias_token, object_referent_token, carrier_str) if p),
     )
 
     vn_str = SLOT_VIII_VN_ASPECT[aspect]
@@ -836,6 +882,8 @@ def decompile_formative(
         "Slot IX (Vc/Vk - Case/Validation)": slot_ix_label,
         "Slot X (Cb - Bias)": cb_str or "∅",
     }
+    if obj_referent_gloss:
+        slots["Object Referential"] = f"{object_referent_token} ({obj_referent_gloss})"
     if carrier_gloss:
         slots["Carrier Adjunct (hl+Vc)"] = f"{carrier_str} ({carrier_gloss})"
 
@@ -875,6 +923,7 @@ def decompile_formative(
         gloss="-".join(gloss_parts),
         affixes=affixes,
         referential_gloss=referent_gloss,
+        object_referential_gloss=obj_referent_gloss,
         carrier_gloss=carrier_gloss,
         literal_english=literal_en,
     )
@@ -899,7 +948,17 @@ def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSe
     idx = 0
     while idx < len(raw_tokens):
         ref_tok: str | None = None
-        if idx + 1 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
+        obj_ref_tok: str | None = None
+
+        if (
+            idx + 2 < len(raw_tokens)
+            and _parse_referential_token(raw_tokens[idx]) is not None
+            and _parse_referential_token(raw_tokens[idx + 1]) is not None
+        ):
+            ref_tok = raw_tokens[idx]
+            obj_ref_tok = raw_tokens[idx + 1]
+            idx += 2
+        elif idx + 1 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
             ref_tok = raw_tokens[idx]
             idx += 1
 
@@ -911,6 +970,14 @@ def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSe
             bias_tok = raw_tokens[idx]
             idx += 1
 
+        if not obj_ref_tok and idx < len(raw_tokens) and _parse_referential_token(raw_tokens[idx]) is not None:
+            is_last = (idx + 1 == len(raw_tokens))
+            is_followed_by_carrier = (idx + 1 < len(raw_tokens) and raw_tokens[idx + 1].lower().startswith("hl"))
+            is_followed_by_next_subject = (idx + 2 < len(raw_tokens) and _parse_referential_token(raw_tokens[idx + 1]) is not None)
+            if is_last or is_followed_by_carrier or is_followed_by_next_subject:
+                obj_ref_tok = raw_tokens[idx]
+                idx += 1
+
         carrier_pair: tuple[str, str] | None = None
         if idx + 1 < len(raw_tokens) and _parse_carrier_pair(raw_tokens[idx], raw_tokens[idx + 1]) is not None:
             carrier_pair = (raw_tokens[idx], raw_tokens[idx + 1])
@@ -920,6 +987,7 @@ def decompile_sentence(text: str, llm_parser: Any | None = None) -> DecompiledSe
             decompile_formative(
                 word_tok,
                 referent_token=ref_tok,
+                object_referent_token=obj_ref_tok,
                 bias_token=bias_tok,
                 carrier_tokens=carrier_pair,
             )

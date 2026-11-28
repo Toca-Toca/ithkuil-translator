@@ -765,3 +765,34 @@ def test_interest_curiosity_and_neologism_persistence():
     plan = parser.parse_plan("Today is very interesting, right? the project we made was very cool")
     assert plan.clauses[0].referent is None
 
+
+def test_dual_referential_transitive_clauses():
+    """Transitive clauses with subject and object referentials must compile and decompile accurately."""
+    from ithkuil_translator.decompiler import decompile_sentence
+
+    parser = OfflineHeuristicParser()
+    compiler = MorphologicalCompiler()
+
+    # "I hate you" compiles to dual referentials: lü amžalá ca
+    plan = parser.parse_plan("I hate you")
+    assert plan.clauses[0].referent == "1m"
+    assert plan.clauses[0].object_referent == "2m"
+    compiled = compiler.compile_plan(plan)
+    phrase = compiled[0].full_phrase
+    assert "lü" in phrase
+    assert "ca" in phrase
+    assert "amžalá" in phrase
+
+    # Decompilation of "lü amžalá ca" produces "I hate you."
+    dec = decompile_sentence(phrase)
+    assert dec.formatives[0].spec.referent == "1m"
+    assert dec.formatives[0].spec.object_referent == "2m"
+    assert "I hate you" in dec.natural_english
+
+    # Decompilation of "lo apţularjäktó ro" produces "I accidentally broke it."
+    dec_broke = decompile_sentence("lo apţularjäktó ro")
+    assert dec_broke.formatives[0].spec.referent == "1m"
+    assert dec_broke.formatives[0].spec.object_referent == "3mi"
+    assert "I accidentally broke it" in dec_broke.natural_english
+
+

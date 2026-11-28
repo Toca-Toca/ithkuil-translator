@@ -234,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"--- Formative #{idx}: {item.source_phrase} ---")
             if item.referential_gloss:
                 print(f"Referent: {item.referential_gloss}")
+            if item.object_referential_gloss:
+                print(f"Object  : {item.object_referential_gloss}")
             if item.carrier_gloss:
                 print(f"Carrier : {item.carrier_gloss}")
             print(f"Gloss   : {item.gloss}")

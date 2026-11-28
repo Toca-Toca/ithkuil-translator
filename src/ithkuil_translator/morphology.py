@@ -229,6 +229,7 @@ class CompiledFormative:
     gloss: str
     spec: Formative
     referential: CompiledReferential | None = None
+    object_referential: CompiledReferential | None = None
     carrier: CompiledCarrierAdjunct | None = None
 
     @property
@@ -237,6 +238,8 @@ class CompiledFormative:
         if self.referential:
             parts.append(self.referential.word)
         parts.append(self.word)
+        if self.object_referential:
+            parts.append(self.object_referential.word)
         if self.carrier:
             parts.append(self.carrier.word)
         return " ".join(parts)
@@ -329,6 +332,7 @@ class MorphologicalCompiler:
     def compile_formative(self, spec: Formative) -> CompiledFormative:
         root_entry = lookup_root(spec.root_concept)
         referential = _compile_referential(spec.referent, spec.referent_case)
+        object_referential = _compile_referential(spec.object_referent, spec.object_referent_case)
         carrier = _compile_carrier(spec.proper_noun, spec.proper_noun_case)
 
         vv = SLOT_II_VV[(spec.stem, spec.version)]
@@ -378,6 +382,8 @@ class MorphologicalCompiler:
             "Slot IX (Vc/Vk - Case/Validation)": slot_ix_label,
             "Slot X (Cb - Bias)": cb or "∅",
         }
+        if object_referential:
+            slots["Object Referential"] = f"{object_referential.word} ({object_referential.gloss})"
         if carrier:
             slots["Carrier Adjunct (hl+Vc)"] = f"{carrier.word} ({carrier.gloss})"
 
@@ -415,6 +421,7 @@ class MorphologicalCompiler:
             gloss="-".join(gloss_parts),
             spec=spec,
             referential=referential,
+            object_referential=object_referential,
             carrier=carrier,
         )
 
