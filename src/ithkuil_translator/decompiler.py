@@ -12,7 +12,7 @@ import re
 import unicodedata
 from typing import Any
 
-from .lexicon import AFFIX_BY_CODE, ROOT_LEXICON, RootEntry
+from .lexicon import AFFIX_BY_CODE, NEOLOGISMS_LEXICON, ROOT_LEXICON, RootEntry
 from .morphology import (
     _CA_TABLE,
     _TYPE1_DEGREE_VOWELS,
@@ -100,6 +100,9 @@ Rules:
 def _lookup_root_by_cr(cr: str) -> RootEntry:
     """Resolve an official Cr consonant cluster back to its primary RootEntry."""
     for entry in ROOT_LEXICON.values():
+        if entry.cr == cr:
+            return entry
+    for entry in NEOLOGISMS_LEXICON.values():
         if entry.cr == cr:
             return entry
     return RootEntry(cr=cr, gloss_en=cr, gloss_id=cr, is_neologism=True)
@@ -312,6 +315,11 @@ _STATIVE_ADJ_EN = {
     "anger": "angry",
     "joy": "joyful",
     "surprise": "surprised",
+    "interest": "interested",
+    "curiosity": "curious",
+    "fascination": "fascinated",
+    "coolness": "cool",
+    "cool": "cool",
 }
 
 
@@ -429,7 +437,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
         if aff.abbr in ("FRQ", "TME", "TD1", "TD2")
     ]
 
-    subj_display = subj or "one"
+    subj_display = subj or ("it" if spec.function == Function.STA else "one")
     prefix_cond = "if " if spec.mood == Mood.SUB else ""
 
     if spec.function == Function.STA or spec.part_of_speech == PartOfSpeech.NOUN:
@@ -819,7 +827,7 @@ def decompile_formative(
     slots = {
         "Slot II (Vv - Stem/Version)": f"{core[0]} (Stem {stem}, {version.value})",
         "Slot III (Cr - Root)": f"{cr} ({root_entry.gloss_en}"
-        + (" [unknown/neologism]" if root_entry.is_neologism else "")
+        + (" [neologism]" if root_entry.is_neologism and root_entry.gloss_en != root_entry.cr else (" [unknown root]" if root_entry.is_neologism else ""))
         + ")",
         "Slot IV (Vr - Function)": f"{vr_char} ({function.value})",
         "Slot VI (Ca - Config/Persp/Ess)": f"{ca_run} ({configuration.value}/{perspective.value}/{essence.value})",

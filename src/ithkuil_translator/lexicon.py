@@ -19,8 +19,10 @@ class RootEntry:
 
 _DEFAULT_ROOTS_PATH = Path(__file__).parent / "data" / "roots.json"
 _DEFAULT_AFFIXES_PATH = Path(__file__).parent / "data" / "affixes.json"
+_DEFAULT_NEOLOGISMS_PATH = Path(__file__).parent / "data" / "neologisms.json"
 
 ROOT_LEXICON: dict[str, RootEntry] = {}
+NEOLOGISMS_LEXICON: dict[str, RootEntry] = {}
 CONCEPT_ALIASES: dict[str, str] = {}
 AFFIX_BY_CODE: dict[str, dict] = {}
 AFFIX_BY_ABBR: dict[str, dict] = {}
@@ -69,6 +71,19 @@ def load_roots_json(path: str | Path) -> int:
 def _init_lexicon() -> None:
     if _DEFAULT_ROOTS_PATH.exists():
         load_roots_json(_DEFAULT_ROOTS_PATH)
+    if _DEFAULT_NEOLOGISMS_PATH.exists():
+        try:
+            raw_neo = json.loads(_DEFAULT_NEOLOGISMS_PATH.read_text(encoding="utf-8"))
+            for concept, entry in raw_neo.items():
+                k = concept.strip().lower()
+                NEOLOGISMS_LEXICON[k] = RootEntry(
+                    cr=entry["cr"],
+                    gloss_en=entry.get("gloss_en", k),
+                    gloss_id=entry.get("gloss_id", k),
+                    is_neologism=True,
+                )
+        except Exception:
+            pass
     if _DEFAULT_AFFIXES_PATH.exists():
         raw_aff = json.loads(_DEFAULT_AFFIXES_PATH.read_text(encoding="utf-8"))
         for item in raw_aff:
@@ -219,8 +234,10 @@ def lookup_root(concept: str) -> RootEntry:
             target = CONCEPT_ALIASES[cand]
             if target in ROOT_LEXICON:
                 return ROOT_LEXICON[target]
+        if cand in NEOLOGISMS_LEXICON:
+            return NEOLOGISMS_LEXICON[cand]
 
-    used_crs = {entry.cr for entry in ROOT_LEXICON.values()}
+    used_crs = {entry.cr for entry in ROOT_LEXICON.values()} | {entry.cr for entry in NEOLOGISMS_LEXICON.values()}
     digest = hashlib.sha256(key.encode("utf-8")).digest()
     n = len(_FALLBACK_CONSONANTS)
     i1 = digest[0] % n
@@ -233,9 +250,24 @@ def lookup_root(concept: str) -> RootEntry:
         if c1 != c2 and cand_cr not in used_crs:
             cr = cand_cr
             break
-    return RootEntry(
+    entry = RootEntry(
         cr=cr,
         gloss_en=key,
         gloss_id=key,
         is_neologism=True,
     )
+    NEOLOGISMS_LEXICON[key] = entry
+    try:
+        raw_neo = {}
+        if _DEFAULT_NEOLOGISMS_PATH.exists():
+            raw_neo = json.loads(_DEFAULT_NEOLOGISMS_PATH.read_text(encoding="utf-8"))
+        if key not in raw_neo:
+            raw_neo[key] = {
+                "cr": cr,
+                "gloss_en": key,
+                "gloss_id": key,
+            }
+            _DEFAULT_NEOLOGISMS_PATH.write_text(json.dumps(raw_neo, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    return entry

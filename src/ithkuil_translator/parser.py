@@ -295,7 +295,9 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             if detected:
                 clause.referent = detected
             elif sentence_ref in ("1m", "1p"):
-                clause.referent = sentence_ref
+                inanimate_subj = {"today", "it", "this", "that", "weather", "day", "night", "project", "thing", "things"}
+                if not (check_tokens & inanimate_subj):
+                    clause.referent = sentence_ref
             # Otherwise leave as None for 3rd-person / inanimate subjects
         if clause.referent is not None:
             clause.referent_case = Case.DAT if clause.function == Function.STA else Case.ACT

@@ -743,3 +743,25 @@ def test_carrier_adjunct_proper_nouns_roundtrip():
     budi_dec = decompile_sentence(budi_compiled.full_phrase)
     assert budi_dec.formatives[0].spec.proper_noun == "Budi"
     assert "Budi accidentally dropped" in budi_dec.natural_english
+
+
+def test_interest_curiosity_and_neologism_persistence():
+    """Interest, curiosity, and neologisms must resolve consistently in both compiler and decompiler."""
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.lexicon import lookup_root
+
+    # 'interest' and 'curiosity' now map to official roots without neologisms
+    root_interest = lookup_root("interest")
+    assert root_interest.cr == "ļc"
+    assert not root_interest.is_neologism
+
+    # User's previous sentence with 'kg' and 'kvw' decompiles to natural English
+    dec = decompile_sentence("dü akgalüţmeí llh dü akvwalüţmäktá llh")
+    assert "interested" in dec.natural_english.lower()
+    assert "cool" in dec.natural_english.lower()
+
+    # Guardrail prevents 'today' from leaking 1st-person pronoun '1p'
+    parser = OfflineHeuristicParser()
+    plan = parser.parse_plan("Today is very interesting, right? the project we made was very cool")
+    assert plan.clauses[0].referent is None
+
