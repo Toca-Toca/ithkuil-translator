@@ -357,52 +357,110 @@ function validateSentence(text) {
   };
 }
 
+function wrapTextLines(str, maxChars) {
+  const words = String(str).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && next.length > maxChars) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
 function generateScriptSvg(text, outPath, options = {}) {
   const handwritten = Boolean(options.handwritten);
+  const perRow = Math.max(1, Number(options.perRow) || 8);
   const res = textToScript(text, { handwritten });
   if (!res.ok) {
     throw new Error(`textToScript failed: ${res.reason}`);
   }
-  const row = CharacterRow({ children: res.value, compact: true, handwritten });
-  const anchored = Anchor({ at: 'cc', children: row });
-  const innerSvg = anchored.toSvgString ? anchored.toSvgString() : String(anchored);
 
-  let vx = -500;
-  let vy = -95;
-  let vw = 1000;
-  let vh = 190;
-  try {
-    const box = getBBox(anchored);
-    if (box && Number.isFinite(box.width) && box.width > 0) {
-      const padX = 56;
-      const padY = 42;
-      vx = box.x - padX;
-      vy = Math.min(-75, box.y - padY);
-      vw = box.width + padX * 2;
-      vh = Math.max(150, box.y + box.height + padY - vy);
-    }
-  } catch {
-    // fallback default viewBox
+  // Split all aksara glyphs into a single vertical column with at most `perRow` (default 8) glyphs per row
+  const glyphs = res.value;
+  const rowSlices = [];
+  for (let i = 0; i < glyphs.length; i += perRow) {
+    rowSlices.push(glyphs.slice(i, i + perRow));
   }
 
-  // Official zSnout calligraphic horizontal ruled guide lines (y = -70, -35, 0, +35, +70)
+  const rowData = rowSlices.map((slice) => {
+    const row = CharacterRow({ children: slice, compact: true, handwritten });
+    const anchored = Anchor({ at: 'cc', children: row });
+    const svgStr = anchored.toSvgString ? anchored.toSvgString() : String(anchored);
+    let box = { x: -200, y: -60, width: 400, height: 120 };
+    try {
+      const b = getBBox(anchored);
+      if (b && Number.isFinite(b.width) && b.width > 0) {
+        box = b;
+      }
+    } catch {
+      // keep fallback box
+    }
+    return { box, svgStr };
+  });
+
+  const maxContentW = Math.max(...rowData.map((r) => r.box.width), 320);
+  const maxRowH = Math.max(...rowData.map((r) => r.box.height), 140);
+  const rowStep = Math.max(185, Math.ceil(maxRowH + 52));
+  const padX = 56;
+  const vw = maxContentW + padX * 2;
+  const vx = -vw / 2;
+  const leftX = -maxContentW / 2;
+
   const guideYs = [-70, -35, 0, 35, 70];
-  const guideLines = guideYs
-    .map((gy) => `<line x1="${vx}" y1="${gy}" x2="${vx + vw}" y2="${gy}" stroke="${gy === 0 ? '#cbd5e1' : '#e2e8f0'}" stroke-width="${gy === 0 ? '1.1' : '0.85'}"/>`)
-    .join('\n  ');
+  const allGuideLines = [];
+  const rowGroups = [];
+
+  rowData.forEach((r, idx) => {
+    const cy = Math.round(idx * rowStep);
+    const dx = rowData.length === 1 ? 0 : Number((leftX - r.box.x).toFixed(3));
+    for (const gyOffset of guideYs) {
+      const gy = cy + gyOffset;
+      const stroke = gyOffset === 0 ? '#cbd5e1' : '#e2e8f0';
+      const sw = gyOffset === 0 ? '1.1' : '0.85';
+      allGuideLines.push(
+        `<line x1="${Number(vx.toFixed(3))}" y1="${gy}" x2="${Number((vx + vw).toFixed(3))}" y2="${gy}" stroke="${stroke}" stroke-width="${sw}"/>`
+      );
+    }
+    rowGroups.push(`<g transform="translate(${dx}, ${cy})">${r.svgStr}</g>`);
+  });
+
+  const firstBox = rowData[0].box;
+  const lastCy = (rowData.length - 1) * rowStep;
+  const lastBox = rowData[rowData.length - 1].box;
+  const topExtent = Math.min(-75, firstBox.y - 34);
+  const bottomExtent = Math.max(lastCy + 78, lastCy + lastBox.y + lastBox.height + 28);
 
   const escapeXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const titleOffset = options.title ? 26 : 0;
-  const svgVy = vy - titleOffset;
-  const titleHeader = options.title
-    ? `<text x="${vx + vw / 2}" y="${svgVy + 18}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">${escapeXml(options.title)}</text>`
-    : '';
+  const maxLabelChars = Math.max(36, Math.floor(maxContentW / 7.5));
 
-  const romanizedCaption = options.caption !== false
-    ? `<text x="${vx + vw / 2}" y="${vy + vh - 10}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#475569">${escapeXml(text)}</text>`
-    : '';
+  const titleLines = options.title ? wrapTextLines(options.title, maxLabelChars) : [];
+  const titleBlockH = titleLines.length ? titleLines.length * 20 + 12 : 0;
+  const svgVy = topExtent - titleBlockH;
+  const titleHeader = titleLines
+    .map(
+      (line, i) =>
+        `<text x="0" y="${svgVy + 20 + i * 20}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">${escapeXml(line)}</text>`
+    )
+    .join('\n  ');
 
-  const totalH = vh + titleOffset + (options.caption !== false ? 20 : 0);
+  const captionLines = options.caption !== false ? wrapTextLines(text, maxLabelChars) : [];
+  const captionBlockH = captionLines.length ? captionLines.length * 20 + 14 : 0;
+  const romanizedCaption = captionLines
+    .map(
+      (line, i) =>
+        `<text x="0" y="${bottomExtent + 16 + i * 20}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#475569">${escapeXml(line)}</text>`
+    )
+    .join('\n  ');
+
+  const totalH = bottomExtent - svgVy + captionBlockH;
   const glyphGroupAttrs = handwritten
     ? 'fill="none" stroke="#0f172a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"'
     : 'fill="#0f172a"';
@@ -410,8 +468,10 @@ function generateScriptSvg(text, outPath, options = {}) {
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${svgVy} ${vw} ${totalH}" width="${Math.max(480, Math.round(vw * 1.35))}" height="${Math.max(200, Math.round(totalH * 1.35))}">
   <rect x="${vx}" y="${svgVy}" width="${vw}" height="${totalH}" fill="#ffffff"/>
   ${titleHeader}
-  ${guideLines}
-  <g ${glyphGroupAttrs}>${innerSvg}</g>
+  ${allGuideLines.join('\n  ')}
+  <g ${glyphGroupAttrs}>
+    ${rowGroups.join('\n    ')}
+  </g>
   ${romanizedCaption}
 </svg>`;
   if (outPath) {
@@ -420,7 +480,9 @@ function generateScriptSvg(text, outPath, options = {}) {
   }
   const result = {
     ok: true,
-    glyphs: res.value.length,
+    glyphs: glyphs.length,
+    rows: rowData.length,
+    perRow,
     outPath: outPath || null,
     svgPreview: svgContent.slice(0, 240),
   };
@@ -438,9 +500,11 @@ if (modeIdx !== -1) {
   const outPath = outIdx !== -1 ? args[outIdx + 1] : null;
   const titleIdx = args.indexOf('--title');
   const title = titleIdx !== -1 ? args[titleIdx + 1] : null;
+  const perRowIdx = args.indexOf('--per-row');
+  const perRow = perRowIdx !== -1 ? parseInt(args[perRowIdx + 1], 10) : 8;
   const handwritten = args.includes('--handwritten');
   const includeSvg = args.includes('--include-svg');
-  console.log(JSON.stringify(generateScriptSvg(text, outPath, { handwritten, title, includeSvg }), null, 2));
+  console.log(JSON.stringify(generateScriptSvg(text, outPath, { handwritten, title, includeSvg, perRow }), null, 2));
 } else {
   const valIdx = args.indexOf('--validate');
   const text = valIdx !== -1 ? args[valIdx + 1] || '' : args.join(' ');

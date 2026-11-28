@@ -1115,6 +1115,64 @@ def test_decompiler_coordination_and_chained_relative_and_loc_clauses() -> None:
     assert "It is disjunction" not in en
 
 
+def test_passive_involved_no_past_bleed_and_svg_8_glyphs_per_row(tmp_path: Path) -> None:
+    from ithkuil_translator.parser import _normalize_plan_semantics
+    from ithkuil_translator.schemas import TranslationPlan
+    from ithkuil_translator.svg_script import (
+        has_official_script_renderer,
+        render_official_script_png,
+        render_official_script_svg,
+    )
+
+    # Curly apostrophe "it’s" and "to be involved" must NOT leak PAST onto greeting/pleasure
+    plan = TranslationPlan(
+        clauses=[
+            Formative(
+                root_concept="salutation",
+                part_of_speech=PartOfSpeech.VERB,
+                function=Function.DYN,
+                temporal_context="PRESENT",
+                source_token="Hello everyone",
+            ),
+            Formative(
+                root_concept="pleasure",
+                part_of_speech=PartOfSpeech.NOUN,
+                function=Function.STA,
+                temporal_context="PRESENT",
+                referent="3mi",
+                source_token="it’s a pleasure",
+            ),
+            Formative(
+                root_concept="involve",
+                part_of_speech=PartOfSpeech.VERB,
+                function=Function.STA,
+                temporal_context="PRESENT",
+                case=Case.PUR,
+                is_framed=True,
+                source_token="to be involved in software engineering",
+            ),
+        ]
+    )
+    norm = _normalize_plan_semantics(
+        plan,
+        "Hello everyone, it’s a pleasure to be involved in software engineering.",
+    )
+    assert all(c.temporal_context == "PRESENT" for c in norm.clauses)
+
+    if not has_official_script_renderer():
+        pytest.skip("Node.js + @zsnout/ithkuil not available")
+
+    # 11-glyph sentence wraps into 2 vertical rows (8 + 3 glyphs, 10 horizontal guide lines)
+    svg = render_official_script_svg("arala amţtalai ačulörá amţtala aralai", title="Wrapped 8-per-row")
+    assert svg.count("<line ") == 10
+    assert svg.count('transform="translate(') == 2
+
+    png_out = tmp_path / "wrapped_8.png"
+    render_official_script_png("arala amţtalai ačulörá amţtala aralai", png_out, title="Wrapped 8-per-row")
+    assert png_out.exists() and png_out.stat().st_size > 5000
+
+
+
 
 
 

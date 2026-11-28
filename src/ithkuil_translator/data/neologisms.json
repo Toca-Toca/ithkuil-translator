@@ -243,5 +243,85 @@
     "cr": "tkz",
     "gloss_en": "source",
     "gloss_id": "source"
+  },
+  "do": {
+    "cr": "mtm",
+    "gloss_en": "do",
+    "gloss_id": "do"
+  },
+  "current": {
+    "cr": "smp",
+    "gloss_en": "current",
+    "gloss_id": "current"
+  },
+  "explicit": {
+    "cr": "rkţ",
+    "gloss_en": "explicit",
+    "gloss_id": "explicit"
+  },
+  "implicit": {
+    "cr": "lpz",
+    "gloss_en": "implicit",
+    "gloss_id": "implicit"
+  },
+  "disjunction": {
+    "cr": "gnv",
+    "gloss_en": "disjunction",
+    "gloss_id": "disjunction"
+  },
+  "otherwise": {
+    "cr": "vkš",
+    "gloss_en": "otherwise",
+    "gloss_id": "otherwise"
+  },
+  "origin": {
+    "cr": "špz",
+    "gloss_en": "origin",
+    "gloss_id": "origin"
+  },
+  "relation": {
+    "cr": "mtz",
+    "gloss_en": "relation",
+    "gloss_id": "relation"
+  },
+  "transaction": {
+    "cr": "vmk",
+    "gloss_en": "transaction",
+    "gloss_id": "transaction"
+  },
+  "pleasure": {
+    "cr": "tkg",
+    "gloss_en": "pleasure",
+    "gloss_id": "pleasure"
+  },
+  "involve": {
+    "cr": "snz",
+    "gloss_en": "involve",
+    "gloss_id": "involve"
+  },
+  "engineering": {
+    "cr": "mlg",
+    "gloss_en": "engineering",
+    "gloss_id": "engineering"
+  },
+  "tkg": {
+    "cr": "lrm",
+    "gloss_en": "tkg",
+    "gloss_id": "tkg"
+  },
+  "snz": {
+    "cr": "lrn",
+    "gloss_en": "snz",
+    "gloss_id": "snz"
+  },
+  "grţ": {
+    "cr": "pkz",
+    "gloss_en": "grţ",
+    "gloss_id": "grţ"
+  },
+  "mlg": {
+    "cr": "mnt",
+    "gloss_en": "mlg",
+    "gloss_id": "mlg"
   }
 }

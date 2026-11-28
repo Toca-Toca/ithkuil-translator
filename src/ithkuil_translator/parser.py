@@ -122,6 +122,7 @@ STRICT RULES:
      - Formative 2: "is not" (part_of_speech="VERB", root_concept="equivalence", polarity="NEGATIVE")
      - Formative 3: "territory" (part_of_speech="NOUN", case="THM", root_concept="territory")
    - Clauses with 'although', 'even though', 'despite' MUST use case="CON" (Concessive), NOT case="RSN" or "EFF"!
+    - COMPOUND NOUNS (Noun1 + Noun2, e.g. "software engineering", "machine learning", "data science", "open source"): DO NOT drop the modifying noun! Emit BOTH the modifier noun (e.g. root_concept="software", part_of_speech="NOUN", case="POS") AND the head noun (e.g. root_concept="engineering", part_of_speech="NOUN", case="LOC"/"THM").
 7. SWITCH-REFERENCE ANAPHORA & OBVIATION (DISTINCT 3RD-PERSON PARTICIPANTS):
    - When a sentence has TWO distinct 3rd-person animate entities (e.g. "The scientist who corrected the student admitted that she had been wrong"):
      DO NOT map both to `3ma`! Assign the primary entity (the scientist) to `3ma` and the secondary entity (the student) to `3ob` (Obviative).
@@ -215,7 +216,7 @@ def _extract_proper_noun(text: str) -> str | None:
 
 def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> TranslationPlan:
     """Linguistic guardrails to prevent HEARSAY/SUB/RPV hallucinations and clause leakage."""
-    lower = original_text.lower()
+    lower = original_text.replace("\u2019", "'").replace("\u2018", "'").lower()
     has_hearsay = any(w in lower for w in ("supposedly", "reportedly", "allegedly", "they say", "heard that"))
     has_subjunctive = any(w in lower for w in ("if only", "wish ", "imagine ", "hypothetically", "suppose "))
     has_hypothetical = has_subjunctive or any(w in lower for w in ("pretend", "fantasy", "dreamed"))
@@ -251,7 +252,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             clause.root_concept = CONCEPT_ALIASES[rc]
 
         # Scope polarity & temporal_context to clause.source_token when available
-        src = (clause.source_token or "").lower()
+        src = (clause.source_token or "").replace("\u2019", "'").replace("\u2018", "'").lower()
         check_text = src if (src and len(src) < len(lower) * 0.85) else lower
         check_tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", check_text))
 
@@ -282,13 +283,22 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             "am", "is", "are", "aren't", "isn't", "do", "does", "don't", "doesn't",
             "have", "has", "haven't", "hasn't", "now", "today", "currently", "tomorrow",
             "will", "shall", "may", "can", "hereby",
+            "it's", "that's", "he's", "she's", "there's", "who's", "what's",
+            "i'm", "we're", "they're", "you're", "hello", "hi", "hey",
         }
-        present_override = bool(check_tokens & {"now", "today", "currently", "tomorrow", "will", "shall", "hereby"})
+        present_override = bool(check_tokens & {
+            "now", "today", "currently", "tomorrow", "will", "shall", "hereby",
+            "it's", "that's", "he's", "she's", "there's", "i'm", "we're", "they're", "you're",
+        })
         participial_adjs = {
             "tired", "scared", "excited", "beloved", "wicked",
             "provided", "granted", "associated", "furnished", "implied",
             "included", "limited", "distributed", "published", "licensed",
             "restricted", "copied", "obtained", "permitted", "based", "required",
+            "involved", "pleased", "concerned", "worried", "interested",
+            "confused", "satisfied", "surprised", "prepared", "dedicated",
+            "committed", "related", "connected", "experienced", "qualified",
+            "located", "supposed",
         }
         past_phrases = ("last night", "last year", "last week", "yesterday", "back then")
         irregular_past = {
@@ -304,9 +314,23 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             "slated", "moved", "typed", "sharpened", "named", "repeated", "carried",
             "buried", "focused", "forgotten", "discovered", "noticed",
         }
+        # Strip passive/copular "-ed" participles (e.g. "to be involved", "is provided", "are excited")
+        passive_stripped_clause = re.sub(
+            r"\b(?:to\s+be|be|is|are|am|get|getting|'s|'re|'m)\s+[a-z]+ed\b",
+            " ",
+            check_text,
+        )
+        passive_stripped_full = re.sub(
+            r"\b(?:to\s+be|be|is|are|am|get|getting|'s|'re|'m)\s+[a-z]+ed\b",
+            " ",
+            lower,
+        )
+        stripped_clause_tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", passive_stripped_clause))
+        stripped_full_tokens = set(re.findall(r"[a-zA-Z0-9_'-]+", passive_stripped_full))
+
         has_ed_verb = any(
             t.endswith("ed") and len(t) > 4 and t not in participial_adjs
-            for t in check_tokens
+            for t in stripped_clause_tokens
         )
         has_explicit_past_aux = any(p in check_text for p in past_phrases) or bool(check_tokens & irregular_past)
         has_past_marker = has_explicit_past_aux or (has_ed_verb and not (check_tokens & {"is", "are", "be", "shall", "hereby"}))
@@ -315,7 +339,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             any(p in lower for p in past_phrases)
             or bool(lower_tokens & irregular_past)
             or (
-                any(t.endswith("ed") and len(t) > 4 and t not in participial_adjs for t in lower_tokens)
+                any(t.endswith("ed") and len(t) > 4 and t not in participial_adjs for t in stripped_full_tokens)
                 and not bool(lower_tokens & {"is", "are", "shall", "hereby"})
             )
         )
@@ -331,6 +355,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         elif (
             sentence_has_past
             and clause.temporal_context == "PRESENT"
+            and clause.root_concept != "salutation"
             and not (check_tokens & present_finite)
         ):
             # Participial / appositive fragments inside a past-tense sentence inherit PAST

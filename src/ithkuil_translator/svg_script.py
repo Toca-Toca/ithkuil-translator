@@ -401,7 +401,9 @@ def render_sentence_png(
 
 _VALIDATOR_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "tools" / "zsnout-validator" / "validate.mjs"
 _SVG_TOKEN_RE = re.compile(r"[a-zA-Z]|[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?")
-_TRANSLATE_RE = re.compile(r"translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)")
+_TRANSLATE_RE = re.compile(
+    r"translate\(\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?:[\s,]+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?))?\s*\)"
+)
 
 
 def has_official_script_renderer() -> bool:
@@ -417,6 +419,7 @@ def render_official_script_svg(
     ithkuil_text: str,
     title: str | None = None,
     handwritten: bool = False,
+    per_row: int = 8,
 ) -> str:
     """Render New Ithkuil text into calligraphic ruled SVG via @zsnout/ithkuil/script."""
     if not ithkuil_text.strip():
@@ -426,7 +429,15 @@ def render_official_script_svg(
             "Node.js and tools/zsnout-validator/@zsnout/ithkuil are required for official calligraphic rendering."
         )
 
-    cmd = ["node", str(_VALIDATOR_SCRIPT_PATH), "--script", ithkuil_text.strip(), "--include-svg"]
+    cmd = [
+        "node",
+        str(_VALIDATOR_SCRIPT_PATH),
+        "--script",
+        ithkuil_text.strip(),
+        "--per-row",
+        str(max(1, per_row)),
+        "--include-svg",
+    ]
     if handwritten:
         cmd.append("--handwritten")
     if title:
@@ -692,7 +703,13 @@ def render_official_script_png(
     out_path: str | Path,
     title: str | None = None,
     handwritten: bool = False,
+    per_row: int = 8,
 ) -> Path:
     """Render New Ithkuil calligraphic script with horizontal guide lines directly to PNG."""
-    svg_content = render_official_script_svg(ithkuil_text, title=title, handwritten=handwritten)
+    svg_content = render_official_script_svg(
+        ithkuil_text,
+        title=title,
+        handwritten=handwritten,
+        per_row=per_row,
+    )
     return _rasterize_svg_to_png(svg_content, out_path)
