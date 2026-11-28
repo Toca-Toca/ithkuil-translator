@@ -523,3 +523,29 @@ def test_extra_affixes_string_coercion_and_alnum_sequence():
     assert "ars" in compiled[10].word   # 11 = 1 + TNX:D1 (ars)
     assert "urs" in compiled[98].word   # 99 = 9 + TNX:D9 (urs)
     assert compiled[99].root_entry.cr == "gz"  # 100 = gz
+
+
+def test_cli_save_api_key_and_missing_key_error(tmp_path: Path, monkeypatch, capsys):
+    """Passing --api-key without text saves GEMINI_API_KEY to .env; missing key returns exit 1 cleanly."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+
+    rc = cli_main(["--api-key", "fake-demo-key-123"])
+    assert rc == 0
+    env_file = tmp_path / ".env"
+    assert env_file.exists()
+    assert "GEMINI_API_KEY=fake-demo-key-123" in env_file.read_text(encoding="utf-8")
+
+    # Verify update-in-place preserves other entries
+    env_file.write_text("OTHER_VAR=keep\nGEMINI_API_KEY=old\n", encoding="utf-8")
+    assert cli_main(["--api-key", "new-key-456"]) == 0
+    content = env_file.read_text(encoding="utf-8")
+    assert "OTHER_VAR=keep" in content
+    assert "GEMINI_API_KEY=new-key-456" in content
+
+    # Verify clean error message (exit code 1) when key is absent
+    env_file.unlink()
+    with patch("ithkuil_translator.parser._resolve_gemini_api_key", return_value=None):
+        assert cli_main(["Hello", "--gemini"]) == 1
+        assert "GEMINI_API_KEY not found" in capsys.readouterr().err

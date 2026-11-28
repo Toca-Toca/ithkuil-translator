@@ -13588,6 +13588,8 @@
     "buried": "covering",
     "narrow": "width",
     "slate": "schedule",
-    "relic": "past"
+    "relic": "past",
+    "hi": "salutation",
+    "hello": "salutation"
   }
 }

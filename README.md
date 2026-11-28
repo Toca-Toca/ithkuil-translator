@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Ithkuil IV](https://img.shields.io/badge/Spec-New%20Ithkuil%20(IV)-0F766E?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-19%20Passing-16A34A?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-20%20Passing-16A34A?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-0F172A?style=for-the-badge)
 
 A neuro-symbolic **English → New Ithkuil (Ithkuil IV)** translator that pairs structured LLM semantic parsing with a deterministic rule-based morphological compiler and schematic script renderer.
@@ -95,6 +95,8 @@ Set optional environment variables (or place them in a local `.env` file):
 ```bash
 # Cloud parser (--gemini)
 GEMINI_API_KEY=your_google_ai_studio_key
+# Or save via CLI once:
+ithkuil-translate --api-key your_google_ai_studio_key
 
 # Local llama.cpp parser (--backend llamacpp)
 LLAMA_SERVER_BIN=/path/to/llama-server

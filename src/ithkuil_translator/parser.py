@@ -569,6 +569,7 @@ def _resolve_gemini_api_key(explicit_key: str | None = None) -> str | None:
     candidate_envs = [
         Path.cwd() / ".env",
         Path(__file__).resolve().parents[2] / ".env",
+        Path.home() / ".config" / "ithkuil-translator" / ".env",
     ]
     for env_path in candidate_envs:
         if env_path.exists():
@@ -582,6 +583,31 @@ def _resolve_gemini_api_key(explicit_key: str | None = None) -> str | None:
                     if cleaned:
                         return cleaned
     return None
+
+
+def save_gemini_api_key(api_key: str, env_path: Path | None = None) -> Path:
+    """Persist GEMINI_API_KEY to a local .env file (updating existing key if present)."""
+    cleaned = api_key.strip().strip('"').strip("'")
+    if not cleaned:
+        raise ValueError("API key must not be empty")
+    target = env_path or (Path.cwd() / ".env")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+    replaced = False
+    if target.exists():
+        for line in target.read_text(encoding="utf-8-sig", errors="ignore").splitlines():
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#") and "=" in stripped:
+                k, _ = stripped.split("=", 1)
+                if k.strip() == "GEMINI_API_KEY":
+                    lines.append(f"GEMINI_API_KEY={cleaned}")
+                    replaced = True
+                    continue
+            lines.append(line)
+    if not replaced:
+        lines.append(f"GEMINI_API_KEY={cleaned}")
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target
 
 
 class GeminiSemanticParser:

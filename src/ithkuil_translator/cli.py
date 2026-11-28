@@ -18,6 +18,7 @@ from .parser import (
     LlamaCppSemanticParser,
     OfflineHeuristicParser,
     SemanticParser,
+    save_gemini_api_key,
 )
 from .svg_script import render_sentence_png, render_sentence_svg
 
@@ -118,7 +119,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--api-key",
         default=None,
-        help="Google AI Studio API key (optional; defaults to GEMINI_API_KEY or .env)",
+        help="Google AI Studio API key (pass alone or with --save-key to store in .env)",
+    )
+    ap.add_argument(
+        "--save-key",
+        action="store_true",
+        help="Save the provided --api-key to .env for future --gemini runs",
     )
     ap.add_argument(
         "--offline",
@@ -164,6 +170,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json-only", action="store_true", help="Print only the Semantic Parser JSON plan")
 
     args = ap.parse_args(argv)
+    if args.api_key and (args.save_key or not args.text):
+        saved_to = save_gemini_api_key(args.api_key)
+        print(f"Saved GEMINI_API_KEY to {saved_to}")
+        if not args.text:
+            return 0
+
     if not args.text:
         ap.print_help()
         return 1
@@ -171,7 +183,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.roots_json:
         load_roots_json(args.roots_json)
 
-    parser, ctx = _build_parser_instance(args)
+    try:
+        parser, ctx = _build_parser_instance(args)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     compiler = MorphologicalCompiler()
 
     with ctx:
