@@ -464,7 +464,8 @@ class MorphologicalCompiler:
         object_referential = _compile_referential(spec.object_referent, spec.object_referent_case)
         carrier = _compile_carrier(spec.proper_noun, spec.proper_noun_case)
 
-        vv = SLOT_II_VV[(spec.stem, spec.version)]
+        effective_stem = root_entry.stem if (spec.stem == 1 and root_entry.stem in (1, 2, 3)) else spec.stem
+        vv = SLOT_II_VV[(effective_stem, spec.version)]
         cr = root_entry.cr
         vr = SLOT_IV_VR[spec.function]
         ca = _CA_TABLE[(spec.configuration, spec.perspective, spec.essence)]

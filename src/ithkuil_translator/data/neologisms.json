@@ -19,20 +19,10 @@
     "gloss_en": "verify",
     "gloss_id": "verify"
   },
-  "annoy": {
-    "cr": "zr",
-    "gloss_en": "annoy",
-    "gloss_id": "annoy"
-  },
   "create": {
     "cr": "pb",
     "gloss_en": "create",
     "gloss_id": "create"
-  },
-  "evidence": {
-    "cr": "ts",
-    "gloss_en": "evidence",
-    "gloss_id": "evidence"
   },
   "exist": {
     "cr": "tš",
@@ -44,60 +34,10 @@
     "gloss_en": "lack",
     "gloss_id": "lack"
   },
-  "be": {
-    "cr": "fv",
-    "gloss_en": "be",
-    "gloss_id": "be"
-  },
-  "usefulness": {
-    "cr": "tţ",
-    "gloss_en": "usefulness",
-    "gloss_id": "usefulness"
-  },
-  "hide": {
-    "cr": "fp",
-    "gloss_en": "hide",
-    "gloss_id": "hide"
-  },
-  "correct": {
-    "cr": "fk",
-    "gloss_en": "correct",
-    "gloss_id": "correct"
-  },
-  "admit": {
-    "cr": "sz",
-    "gloss_en": "admit",
-    "gloss_id": "admit"
-  },
-  "keep": {
-    "cr": "ml",
-    "gloss_en": "keep",
-    "gloss_id": "keep"
-  },
-  "permit": {
-    "cr": "šl",
-    "gloss_en": "permit",
-    "gloss_id": "permit"
-  },
   "obtain": {
     "cr": "pz",
     "gloss_en": "obtain",
     "gloss_id": "obtain"
-  },
-  "deal": {
-    "cr": "ţk",
-    "gloss_en": "deal",
-    "gloss_id": "deal"
-  },
-  "provide": {
-    "cr": "šv",
-    "gloss_en": "provide",
-    "gloss_id": "provide"
-  },
-  "warranty": {
-    "cr": "rk",
-    "gloss_en": "warranty",
-    "gloss_id": "warranty"
   },
   "distribute": {
     "cr": "kk",
@@ -123,11 +63,6 @@
     "cr": "ztm",
     "gloss_en": "copy",
     "gloss_id": "copy"
-  },
-  "software": {
-    "cr": "grţ",
-    "gloss_en": "software",
-    "gloss_id": "software"
   },
   "documentation": {
     "cr": "lpţ",
@@ -158,11 +93,6 @@
     "cr": "fpţ",
     "gloss_en": "sublicense",
     "gloss_id": "sublicense"
-  },
-  "furnish": {
-    "cr": "brg",
-    "gloss_en": "furnish",
-    "gloss_id": "furnish"
   },
   "condition": {
     "cr": "ţrn",
@@ -214,16 +144,6 @@
     "gloss_en": "holder",
     "gloss_id": "holder"
   },
-  "claim": {
-    "cr": "npr",
-    "gloss_en": "claim",
-    "gloss_id": "claim"
-  },
-  "contract": {
-    "cr": "mtb",
-    "gloss_en": "contract",
-    "gloss_id": "contract"
-  },
   "tort": {
     "cr": "flr",
     "gloss_en": "tort",
@@ -238,11 +158,6 @@
     "cr": "smn",
     "gloss_en": "arise",
     "gloss_id": "arise"
-  },
-  "source": {
-    "cr": "tkz",
-    "gloss_en": "source",
-    "gloss_id": "source"
   },
   "do": {
     "cr": "mtm",
@@ -274,11 +189,6 @@
     "gloss_en": "otherwise",
     "gloss_id": "otherwise"
   },
-  "origin": {
-    "cr": "špz",
-    "gloss_en": "origin",
-    "gloss_id": "origin"
-  },
   "relation": {
     "cr": "mtz",
     "gloss_en": "relation",
@@ -288,11 +198,6 @@
     "cr": "vmk",
     "gloss_en": "transaction",
     "gloss_id": "transaction"
-  },
-  "pleasure": {
-    "cr": "tkg",
-    "gloss_en": "pleasure",
-    "gloss_id": "pleasure"
   },
   "involve": {
     "cr": "snz",
@@ -339,11 +244,6 @@
     "gloss_en": "2026",
     "gloss_id": "2026"
   },
-  "mystery": {
-    "cr": "zpn",
-    "gloss_en": "mystery",
-    "gloss_id": "mystery"
-  },
   "flood": {
     "cr": "šlf",
     "gloss_en": "flood",
@@ -358,11 +258,6 @@
     "cr": "ftd",
     "gloss_en": "code",
     "gloss_id": "code"
-  },
-  "month": {
-    "cr": "gks",
-    "gloss_en": "month",
-    "gloss_id": "month"
   },
   "year": {
     "cr": "mnd",
@@ -394,11 +289,6 @@
     "gloss_en": "pregnant",
     "gloss_id": "pregnant"
   },
-  "sibling": {
-    "cr": "ntp",
-    "gloss_en": "sibling",
-    "gloss_id": "sibling"
-  },
   "father": {
     "cr": "šnt",
     "gloss_en": "father",
@@ -414,29 +304,24 @@
     "gloss_en": "polish",
     "gloss_id": "polish"
   },
-  "approach": {
-    "cr": "vnţ",
-    "gloss_en": "approach",
-    "gloss_id": "approach"
-  },
-  "world": {
-    "cr": "šnv",
-    "gloss_en": "world",
-    "gloss_id": "world"
-  },
-  "week": {
-    "cr": "nkb",
-    "gloss_en": "week",
-    "gloss_id": "week"
-  },
   "project": {
     "cr": "dmk",
     "gloss_en": "project",
     "gloss_id": "project"
   },
-  "laugh": {
-    "cr": "tpk",
-    "gloss_en": "laugh",
-    "gloss_id": "laugh"
+  "permit": {
+    "cr": "fv",
+    "gloss_en": "permit",
+    "gloss_id": "permit"
+  },
+  "provide": {
+    "cr": "ts",
+    "gloss_en": "provide",
+    "gloss_id": "provide"
+  },
+  "warranty": {
+    "cr": "tţ",
+    "gloss_en": "warranty",
+    "gloss_id": "warranty"
   }
 }

@@ -1102,17 +1102,20 @@ def test_legal_boilerplate_guardrails_chunking_and_decompiler_grammar() -> None:
 def test_decompiler_coordination_and_chained_relative_and_loc_clauses() -> None:
     from ithkuil_translator.decompiler import decompile_sentence
 
+    c = MorphologicalCompiler()
+    w_warranty = c.compile_formative(Formative(root_concept="warranty", part_of_speech=PartOfSpeech.NOUN)).full_phrase
+    w_contract = c.compile_formative(Formative(root_concept="contract", part_of_speech=PartOfSpeech.NOUN, case=Case.LOC)).full_phrase
     mit_sample = (
         "asšala aksfulúrju'u zo aztmulúrju'u zo atpsulúrju'u zo aštkulúrju'u "
-        "arkala arkţálu'u alpzálu'u agmlalôru'u "
+        f"{w_warranty} arkţálu'u alpzálu'u agmlalôru'u "
         "ňü abldalo agnvaluo ňü avlgalo "
-        "amtbali'a aflrali'a avkšali'a"
+        f"{w_contract} aflrali'a avkšali'a"
     )
     en = decompile_sentence(mit_sample).natural_english
     assert "uses, copies, modifies, merges" in en
     assert "explicit, implicit, is not limited" in en
     assert "They are author or holder" in en
-    assert "at contract, tort, otherwise" in en
+    assert "at contractual agreement, tort, otherwise" in en or "at contract, tort, otherwise" in en
     assert "It is disjunction" not in en
 
 
@@ -1279,6 +1282,69 @@ def test_stability_no_hallucinated_tme_hab_and_project_identity() -> None:
     norm2 = _normalize_plan_semantics(plan2, "I also finished my weekly project today, hahaha")
     assert len(norm2.clauses) == 2
     assert all(not any(a.startswith("FRQ:") for a in c.extra_affixes) for c in norm2.clauses)
+
+
+def test_multi_stem_zsnout_lexicon_today_and_ai_modern_vocabulary(tmp_path: Path, monkeypatch) -> None:
+    import ithkuil_translator.lexicon as lex_mod
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.lexicon import NEOLOGISMS_LEXICON, lookup_root
+    from ithkuil_translator.parser import _coerce_plan_payload
+
+    # Multi-stem official roots from zSnout: week (ř Stem 2), month (ř Stem 3), laugh (jw Stem 1), software (kţgy Stem 1)
+    assert lookup_root("week").cr == "ř" and lookup_root("week").stem == 2
+    assert lookup_root("month").cr == "ř" and lookup_root("month").stem == 3
+    assert lookup_root("laugh").cr == "jw" and not lookup_root("laugh").is_neologism
+    assert lookup_root("software").cr == "kţgy" and not lookup_root("software").is_neologism
+
+    compiler = MorphologicalCompiler()
+    week_word = compiler.compile_formative(Formative(root_concept="week", part_of_speech=PartOfSpeech.NOUN, case=Case.POS)).full_phrase
+    assert week_word.startswith("eř")
+    assert "week" in decompile_sentence(week_word).natural_english.lower()
+
+    # Noun PAST exclusion + 'today' -> day + DCD:D1
+    tmp_neo = tmp_path / "neologisms.json"
+    monkeypatch.setattr(lex_mod, "_DEFAULT_NEOLOGISMS_PATH", tmp_neo)
+    try:
+        coerced = _coerce_plan_payload(
+            {
+                "clauses": [
+                    {
+                        "root_concept": "finish",
+                        "function": "DYN",
+                        "temporal_context": "PAST",
+                        "referent": "1m",
+                        "source_token": "I finished",
+                    },
+                    {
+                        "root_concept": "promptcraft",
+                        "part_of_speech": "NOUN",
+                        "temporal_context": "PAST",
+                        "source_token": "my promptcraft",
+                    },
+                    {
+                        "root_concept": "today",
+                        "part_of_speech": "NOUN",
+                        "case": "LOC",
+                        "source_token": "today",
+                    },
+                ],
+                "modern_vocabulary": {
+                    "promptcraft": {"en": "prompt engineering craft", "id": "rekayasa prompt"}
+                },
+            },
+            "I finished my promptcraft today",
+        )
+        assert coerced.clauses[1].temporal_context == "TIMELESS"
+        assert "DCD:D1" in coerced.clauses[2].extra_affixes
+        assert "promptcraft" in NEOLOGISMS_LEXICON
+        assert NEOLOGISMS_LEXICON["promptcraft"].gloss_id == "rekayasa prompt"
+        assert "prompt engineering" in NEOLOGISMS_LEXICON["promptcraft"].gloss_en
+
+        today_word = compiler.compile_formative(coerced.clauses[2]).full_phrase
+        assert "today" in decompile_sentence(today_word).natural_english.lower()
+    finally:
+        NEOLOGISMS_LEXICON.pop("promptcraft", None)
+
 
 
 

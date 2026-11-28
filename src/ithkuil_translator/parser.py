@@ -23,7 +23,7 @@ import urllib.request
 import ollama
 from pydantic import ValidationError
 
-from .lexicon import CONCEPT_ALIASES, ROOT_LEXICON, lookup_root
+from .lexicon import CONCEPT_ALIASES, ROOT_LEXICON, lookup_root, register_modern_concept
 from .schemas import (
     AgencyIntent,
     Aspect,
@@ -79,7 +79,10 @@ REQUIRED JSON SCHEMA:
       "proper_noun_case": "THM | ACT | ERG | DAT | LOC | ABS | INS | COM"
     }
   ],
-  "discourse_notes": "string or null"
+  "discourse_notes": "string or null",
+  "modern_vocabulary": {
+    "optional_new_term": {"en": "concise English gloss", "id": "arti singkat bahasa Indonesia"}
+  }
 }
 
 STRICT RULES:
@@ -137,6 +140,7 @@ STRICT RULES:
    - Temporal / Purposive / Aversive / Concessive subordinate verbs: set `is_framed=true` with `CNR` (while), `PCV` (before), `PCR` (after), `PUR` (in order to), `AVR` (lest/for fear of), `CON` (although).
    - Comparative targets ("more useful than X", "faster than Y"): emit X/Y with `case="CMP"`.
    - LEFT-TO-RIGHT ORDER & NO UNPROMPTED AFFIXES: Emit `clauses` in the EXACT left-to-right order of the English input (keep trailing reactions like ", hahaha" at the END, never moved first!). Do NOT attach `TME` (early/late) or `HAB` (habitual) unless explicit words like "early", "late", "usually", "repeatedly", or "used to" appear.
+   - MODERN VOCABULARY EXPANSION: If the sentence contains a modern/technical concept not typically in classical roots (e.g. "project", "frontend", "framework", "podcast", "API", "deploy", "playlist"), emit its clean base lemma in `root_concept` AND register its concise English + Indonesian definition in `modern_vocabulary` (e.g. `{"project": {"en": "project / planned endeavor", "id": "proyek / rancangan kerja"}}`) so the dictionary permanently learns new modern terms!
    - Output ONLY valid JSON matching the schema. No extra text."""
 
 SYSTEM_PROMPT_SINGLE = SYSTEM_PROMPT_PLAN
@@ -397,7 +401,16 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
             )
         )
 
-        if not present_override and has_past_marker:
+        nominal_past_cues = {
+            "former", "previous", "ancient", "old", "ex", "yesterday", "ago", "last",
+            "was", "wasn't", "were", "weren't", "did", "didn't", "had", "hadn't",
+        }
+        if clause.part_of_speech == PartOfSpeech.NOUN:
+            if clause.temporal_context == "PAST" and not (check_tokens & nominal_past_cues):
+                clause.temporal_context = "TIMELESS"
+            elif has_past_marker and (check_tokens & nominal_past_cues):
+                clause.temporal_context = "PAST"
+        elif not present_override and has_past_marker:
             clause.temporal_context = "PAST"
         elif present_override and not has_explicit_past_aux and clause.temporal_context == "PAST":
             clause.temporal_context = "PRESENT"
@@ -414,6 +427,12 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         ):
             # Participial / appositive fragments inside a past-tense sentence inherit PAST
             clause.temporal_context = "PAST"
+
+        # Deictic temporal "today" -> official day root + DCD:D1 ('this day')
+        if "today" in check_tokens and clause.root_concept in ("day", "daytime", "today"):
+            clause.root_concept = "day"
+            if not any(a.upper().startswith("DCD:") for a in clause.extra_affixes):
+                clause.extra_affixes.append("DCD:D1")
 
         # Strip hallucinated early-timing TME:D1..D4 affixes unless explicit earliness cues exist
         tme_early_cues = ("early", "earlier", "soon", "already", "ahead", "premature")
@@ -625,6 +644,22 @@ def _coerce_plan_payload(data: dict[str, Any], original_text: str = "") -> Trans
         plan = TranslationPlan(clauses=[Formative.model_validate(data)])
     else:
         raise ValidationError.from_exception_data("TranslationPlan", [])
+
+    # Register any new modern terms proposed by the AI persistently into neologisms.json
+    if plan.modern_vocabulary:
+        learned: list[str] = []
+        for concept_key, defs in plan.modern_vocabulary.items():
+            entry, was_added = register_modern_concept(
+                concept_key,
+                defs.get("en", concept_key),
+                defs.get("id", defs.get("en", concept_key)),
+            )
+            if was_added:
+                learned.append(f"{concept_key}→{entry.cr}")
+        if learned:
+            note_add = f"Added modern vocabulary: {', '.join(learned)}"
+            plan.discourse_notes = f"{plan.discourse_notes}; {note_add}" if plan.discourse_notes else note_add
+
     return _normalize_plan_semantics(plan, original_text) if original_text else plan
 
 

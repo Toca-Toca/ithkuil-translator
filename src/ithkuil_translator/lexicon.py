@@ -15,6 +15,7 @@ class RootEntry:
     gloss_en: str
     gloss_id: str
     is_neologism: bool = False
+    stem: int = 1
 
 
 _DEFAULT_ROOTS_PATH = Path(__file__).parent / "data" / "roots.json"
@@ -22,6 +23,7 @@ _DEFAULT_AFFIXES_PATH = Path(__file__).parent / "data" / "affixes.json"
 _DEFAULT_NEOLOGISMS_PATH = Path(__file__).parent / "data" / "neologisms.json"
 
 ROOT_LEXICON: dict[str, RootEntry] = {}
+STEM_GLOSSES: dict[tuple[str, int], RootEntry] = {}
 NEOLOGISMS_LEXICON: dict[str, RootEntry] = {}
 CONCEPT_ALIASES: dict[str, str] = {}
 AFFIX_BY_CODE: dict[str, dict] = {}
@@ -45,13 +47,31 @@ def load_roots_json(path: str | Path) -> int:
     if isinstance(raw, dict) and "roots" in raw:
         for concept, entry in raw["roots"].items():
             key = concept.strip().lower()
+            stem_val = int(entry.get("stem", 1))
             ROOT_LEXICON[key] = RootEntry(
                 cr=entry["cr"],
                 gloss_en=entry.get("gloss_en", key),
                 gloss_id=entry.get("gloss_id", key),
                 is_neologism=False,
+                stem=stem_val,
             )
             added += 1
+        for cr_key, stem_map in raw.get("stem_glosses", {}).items():
+            if not isinstance(stem_map, dict):
+                continue
+            for s_idx_str, s_gloss in stem_map.items():
+                try:
+                    s_idx = int(s_idx_str)
+                except ValueError:
+                    continue
+                if s_gloss:
+                    STEM_GLOSSES[(cr_key, s_idx)] = RootEntry(
+                        cr=cr_key,
+                        gloss_en=s_gloss,
+                        gloss_id=s_gloss,
+                        is_neologism=False,
+                        stem=s_idx,
+                    )
         for alias, target in raw.get("aliases", {}).items():
             CONCEPT_ALIASES[alias.strip().lower()] = target.strip().lower()
     elif isinstance(raw, list):
@@ -81,8 +101,14 @@ def _init_lexicon() -> None:
             for concept, entry in raw_neo.items():
                 k = concept.strip().lower()
                 cr_val = str(entry.get("cr", "")).strip()
-                # Keep historical test fixture 'kg_historical'; prune stale colliding roots
-                if k != "kg_historical" and (not cr_val or cr_val in used_official_crs or cr_val in seen_neo_crs):
+                # Prune stale neologisms that now exist in official multi-stem roots or collide
+                if k != "kg_historical" and (
+                    k in ROOT_LEXICON
+                    or k in CONCEPT_ALIASES
+                    or not cr_val
+                    or cr_val in used_official_crs
+                    or cr_val in seen_neo_crs
+                ):
                     dirty = True
                     continue
                 if k != "kg_historical":
@@ -241,6 +267,90 @@ def _candidate_lemmas(key: str) -> list[str]:
     return candidates
 
 
+def _allocate_neologism_cr(key: str) -> str:
+    """Allocate a deterministic, collision-free Cr consonant cluster for a modern neologism."""
+    used_crs = (
+        {entry.cr for entry in ROOT_LEXICON.values()}
+        | {cr_k for (cr_k, _) in STEM_GLOSSES.keys()}
+        | {entry.cr for entry in NEOLOGISMS_LEXICON.values()}
+    )
+    digest = hashlib.sha256(key.encode("utf-8")).digest()
+    n = len(_FALLBACK_CONSONANTS)
+    i1 = digest[0] % n
+    i2 = digest[1] % n
+    for offset in range(n * n):
+        c1 = _FALLBACK_CONSONANTS[(i1 + offset // n) % n]
+        c2 = _FALLBACK_CONSONANTS[(i2 + offset % n) % n]
+        cand_cr = f"{c1}{c2}"
+        if c1 != c2 and cand_cr not in used_crs and cand_cr not in ("tl", "dl"):
+            return cand_cr
+
+    mids = ["l", "r", "m", "n", "p", "t", "k"]
+    m = len(mids)
+    i3 = digest[2] % m
+    for o1 in range(n):
+        c1 = _FALLBACK_CONSONANTS[(i1 + o1) % n]
+        for o2 in range(m):
+            c2 = mids[(i3 + o2) % m]
+            if c2 == c1 or f"{c1}{c2}" in ("tl", "dl"):
+                continue
+            for o3 in range(n):
+                c3 = _FALLBACK_CONSONANTS[(i2 + o3) % n]
+                if c3 == c2 or f"{c2}{c3}" in ("tl", "dl"):
+                    continue
+                cand_cr = f"{c1}{c2}{c3}"
+                if cand_cr not in used_crs:
+                    return cand_cr
+    return f"x{digest[0] % 9 + 1}z"
+
+
+def _persist_neologism(key: str, entry: RootEntry) -> None:
+    try:
+        raw_neo = {}
+        if _DEFAULT_NEOLOGISMS_PATH.exists():
+            raw_neo = json.loads(_DEFAULT_NEOLOGISMS_PATH.read_text(encoding="utf-8"))
+        existing = raw_neo.get(key)
+        if not existing or existing.get("cr") != entry.cr or existing.get("gloss_en") != entry.gloss_en or existing.get("gloss_id") != entry.gloss_id:
+            raw_neo[key] = {
+                "cr": entry.cr,
+                "gloss_en": entry.gloss_en,
+                "gloss_id": entry.gloss_id,
+            }
+            _DEFAULT_NEOLOGISMS_PATH.write_text(json.dumps(raw_neo, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def register_modern_concept(
+    concept: str,
+    gloss_en: str,
+    gloss_id: str | None = None,
+) -> tuple[RootEntry, bool]:
+    """Register an AI-proposed modern word into neologisms.json if not already in official roots.
+
+    Returns (RootEntry, was_newly_added).
+    """
+    key = concept.strip().lower()
+    if not key:
+        raise ValueError("Modern concept must not be empty")
+
+    for cand in _candidate_lemmas(key):
+        if cand in ROOT_LEXICON:
+            return ROOT_LEXICON[cand], False
+        if cand in CONCEPT_ALIASES and CONCEPT_ALIASES[cand] in ROOT_LEXICON:
+            return ROOT_LEXICON[CONCEPT_ALIASES[cand]], False
+        if cand in NEOLOGISMS_LEXICON:
+            return NEOLOGISMS_LEXICON[cand], False
+
+    clean_en = (gloss_en or key).strip()
+    clean_id = (gloss_id or clean_en).strip()
+    cr = _allocate_neologism_cr(key)
+    entry = RootEntry(cr=cr, gloss_en=clean_en, gloss_id=clean_id, is_neologism=True, stem=1)
+    NEOLOGISMS_LEXICON[key] = entry
+    _persist_neologism(key, entry)
+    return entry, True
+
+
 def lookup_root(concept: str) -> RootEntry:
     """Look up a root consonant (Cr) in the lexicon; generate deterministic neologism if missing."""
     key = concept.strip().lower()
@@ -254,46 +364,7 @@ def lookup_root(concept: str) -> RootEntry:
         if cand in NEOLOGISMS_LEXICON:
             return NEOLOGISMS_LEXICON[cand]
 
-    used_crs = {entry.cr for entry in ROOT_LEXICON.values()} | {entry.cr for entry in NEOLOGISMS_LEXICON.values()}
-    digest = hashlib.sha256(key.encode("utf-8")).digest()
-    n = len(_FALLBACK_CONSONANTS)
-    i1 = digest[0] % n
-    i2 = digest[1] % n
-    cr: str | None = None
-    for offset in range(n * n):
-        c1 = _FALLBACK_CONSONANTS[(i1 + offset // n) % n]
-        c2 = _FALLBACK_CONSONANTS[(i2 + offset % n) % n]
-        cand_cr = f"{c1}{c2}"
-        if c1 != c2 and cand_cr not in used_crs and cand_cr not in ("tl", "dl"):
-            cr = cand_cr
-            break
-
-    # Fall back to phonotactically clean 3-consonant clusters when 2-letter pool is full
-    if cr is None:
-        mids = ["l", "r", "m", "n", "p", "t", "k"]
-        m = len(mids)
-        i3 = digest[2] % m
-        for o1 in range(n):
-            c1 = _FALLBACK_CONSONANTS[(i1 + o1) % n]
-            for o2 in range(m):
-                c2 = mids[(i3 + o2) % m]
-                if c2 == c1 or f"{c1}{c2}" in ("tl", "dl"):
-                    continue
-                for o3 in range(n):
-                    c3 = _FALLBACK_CONSONANTS[(i2 + o3) % n]
-                    if c3 == c2 or f"{c2}{c3}" in ("tl", "dl"):
-                        continue
-                    cand_cr = f"{c1}{c2}{c3}"
-                    if cand_cr not in used_crs:
-                        cr = cand_cr
-                        break
-                if cr is not None:
-                    break
-            if cr is not None:
-                break
-
-    if cr is None:
-        cr = f"x{digest[0] % 9 + 1}z"
+    cr = _allocate_neologism_cr(key)
     entry = RootEntry(
         cr=cr,
         gloss_en=key,
@@ -301,17 +372,5 @@ def lookup_root(concept: str) -> RootEntry:
         is_neologism=True,
     )
     NEOLOGISMS_LEXICON[key] = entry
-    try:
-        raw_neo = {}
-        if _DEFAULT_NEOLOGISMS_PATH.exists():
-            raw_neo = json.loads(_DEFAULT_NEOLOGISMS_PATH.read_text(encoding="utf-8"))
-        if key not in raw_neo:
-            raw_neo[key] = {
-                "cr": cr,
-                "gloss_en": key,
-                "gloss_id": key,
-            }
-            _DEFAULT_NEOLOGISMS_PATH.write_text(json.dumps(raw_neo, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+    _persist_neologism(key, entry)
     return entry

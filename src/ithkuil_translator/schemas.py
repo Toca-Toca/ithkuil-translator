@@ -369,6 +369,28 @@ class TranslationPlan(BaseModel):
 
     clauses: list[Formative] = Field(..., min_length=1)
     discourse_notes: Optional[str] = Field(default=None)
+    modern_vocabulary: dict[str, dict[str, str]] = Field(
+        default_factory=dict,
+        description="Optional new modern/technical concepts added by the AI: {concept: {'en': ..., 'id': ...}}",
+    )
+
+    @field_validator("modern_vocabulary", mode="before")
+    @classmethod
+    def coerce_modern_vocabulary(cls, v):
+        if not v or not isinstance(v, dict):
+            return {}
+        normalized: dict[str, dict[str, str]] = {}
+        for k, val in v.items():
+            key = str(k).strip().lower()
+            if not key:
+                continue
+            if isinstance(val, str):
+                normalized[key] = {"en": val.strip(), "id": val.strip()}
+            elif isinstance(val, dict):
+                en_val = str(val.get("en") or val.get("gloss_en") or key).strip()
+                id_val = str(val.get("id") or val.get("gloss_id") or en_val).strip()
+                normalized[key] = {"en": en_val, "id": id_val}
+        return normalized
 
 
 class SentenceSpec(BaseModel):

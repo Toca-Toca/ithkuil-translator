@@ -15,7 +15,7 @@ import subprocess
 import unicodedata
 from typing import Any
 
-from .lexicon import AFFIX_BY_CODE, NEOLOGISMS_LEXICON, ROOT_LEXICON, RootEntry
+from .lexicon import AFFIX_BY_CODE, NEOLOGISMS_LEXICON, ROOT_LEXICON, STEM_GLOSSES, RootEntry
 from .morphology import (
     _CA_TABLE,
     _TYPE1_DEGREE_VOWELS,
@@ -125,8 +125,8 @@ Rules:
 {"english": "string", "notes": "optional brief note or null"}"""
 
 
-def _lookup_root_by_cr(cr: str) -> RootEntry:
-    """Resolve an official Cr consonant cluster back to its primary RootEntry."""
+def _lookup_root_by_cr(cr: str, stem: int = 1) -> RootEntry:
+    """Resolve an official Cr consonant cluster + Stem back to its primary RootEntry."""
     _preferred = {
         "č": ("equivalence", "ie"),
         "cc": ("mistake",),
@@ -143,18 +143,27 @@ def _lookup_root_by_cr(cr: str) -> RootEntry:
         "ddy": ("teach",),
         "nţr": ("usefulness",),
         "kvw": ("cold",),
+        "kţgy": ("software",),
+        "jw": ("laugh", "laughter"),
     }
-    if cr in _preferred:
+    if stem in (2, 3) and (cr, stem) in STEM_GLOSSES:
+        return STEM_GLOSSES[(cr, stem)]
+    if stem == 1 and cr in _preferred:
         for key in _preferred[cr]:
             if key in ROOT_LEXICON:
                 return ROOT_LEXICON[key]
+    for entry in ROOT_LEXICON.values():
+        if entry.cr == cr and entry.stem == stem:
+            return entry
+    if (cr, stem) in STEM_GLOSSES:
+        return STEM_GLOSSES[(cr, stem)]
     for entry in ROOT_LEXICON.values():
         if entry.cr == cr:
             return entry
     for entry in NEOLOGISMS_LEXICON.values():
         if entry.cr == cr:
             return entry
-    return RootEntry(cr=cr, gloss_en=cr, gloss_id=cr, is_neologism=True)
+    return RootEntry(cr=cr, gloss_en=cr, gloss_id=cr, is_neologism=True, stem=stem)
 
 
 _CIRCUMFLEX_MAP = {"â": "ä", "ê": "ë", "î": "i", "ô": "ö", "û": "ü"}
@@ -629,6 +638,8 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
             if obj:
                 core_en = f"{core_en} {obj}"
         elif spec.part_of_speech == PartOfSpeech.NOUN and not spec.referent:
+            if any(a.abbr == "DCD" and a.degree == 1 for a in affixes) and base in ("day", "daytime"):
+                return ("today" if not proper else f"today {proper}"), False
             noun_word = {"remember": "memory", "geopolitical country": "territory"}.get(base, base)
             _noun_prep = {
                 Case.POS: f"of {noun_word}",
@@ -937,6 +948,8 @@ def _render_english_clause(
 
     # Clean multi-numbered dictionary glosses like "1. clock"
     base_clean = re.sub(r"^\d+\.\s*", "", base_gloss).lower()
+    if any(a.abbr == "DCD" and a.degree == 1 for a in affixes) and base_clean in ("day", "daytime"):
+        return "today"
 
     subj = _REFERENT_SUBJECT_EN.get(spec.referent, "") if spec.referent else ""
     parts: list[str] = []
@@ -1067,7 +1080,7 @@ def decompile_formative(
     cr, after_cr = _split_leading_consonants(rest)
     if not cr:
         raise ValueError(f"Missing Slot III Cr root in '{word}'")
-    root_entry = _lookup_root_by_cr(cr)
+    root_entry = _lookup_root_by_cr(cr, stem=stem)
 
     if not after_cr or after_cr[0] not in _VOWELS:
         raise ValueError(f"Missing Slot IV Vr vowel after root '{cr}' in '{word}'")
