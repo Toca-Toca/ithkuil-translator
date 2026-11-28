@@ -581,6 +581,8 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
     if prefix_cond:
         core_en = f"{prefix_cond}{core_en}"
 
+    if spec.case == Case.CON:
+        return f"although {core_en}", True
     if spec.case == Case.RSN:
         return f"because {core_en}", True
     if spec.case == Case.EFF and not is_irg:

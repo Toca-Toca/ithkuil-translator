@@ -83,5 +83,25 @@
     "cr": "šb",
     "gloss_en": "wrong",
     "gloss_id": "wrong"
+  },
+  "wrongness": {
+    "cr": "gt",
+    "gloss_en": "wrongness",
+    "gloss_id": "wrongness"
+  },
+  "useful": {
+    "cr": "ft",
+    "gloss_en": "useful",
+    "gloss_id": "useful"
+  },
+  "utility": {
+    "cr": "sk",
+    "gloss_en": "utility",
+    "gloss_id": "utility"
+  },
+  "keep": {
+    "cr": "ml",
+    "gloss_en": "keep",
+    "gloss_id": "keep"
   }
 }

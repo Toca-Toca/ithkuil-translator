@@ -67,7 +67,7 @@ REQUIRED JSON SCHEMA:
       "illocution": "ASR | IRG",
       "aspect": "NONE | RTR | PRS | HAB | PRG | ICP | CNT | CSS",
       "emotion_valence": "NEUTRAL | SURPRISE | REGRET | ANGER | JOY | FEAR",
-      "case": "THM | INS | ABS | AFF | EFF | ERG | ACT | DAT | POS | PRP | COM | LOC | RSN",
+      "case": "THM | INS | ABS | AFF | EFF | ERG | ACT | DAT | POS | PRP | COM | LOC | RSN | CON",
       "extra_affixes": ["optional official Cs/abbr codes with optional :D1..D9, e.g. 'TME:D7' (late), 'TD1:D7' (long duration), 'FRQ:D7' (frequently)"],
       "referent": "1m | 2m | 3ma | 3mi | 1p | 2p | 3pa | null (subject/agent/experiencer)",
       "referent_case": "DAT | THM | ACT | EFF | RSN | LOC",
@@ -112,6 +112,14 @@ STRICT RULES:
      - Formative 4: Head noun "evidence" (part_of_speech="NOUN", function="STA", case="THM", root_concept="evidence")
      - Formative 5: Relational noun "absence" (part_of_speech="NOUN", function="STA", case="POS", root_concept="absence")
    - For standalone nouns without personal pronouns: set part_of_speech="NOUN", function="STA", case="THM" (or case="POS" for "of X", "COM" for "with X").
+6. OVERT NOUNS VS PRONOUNS (DO NOT COLLAPSE NOUNS INTO BARE PRONOUNS):
+   - When a sentence contains overt material concrete or abstract nouns (e.g., 'the map', 'the territory', 'the scientist', 'the student', 'lessons', 'curiosity'), DO NOT replace them with empty pronouns like '3mi' or omit them!
+   - Emit an explicit formative for the noun itself: e.g. root_concept="map", part_of_speech="NOUN", case="THM"; root_concept="territory", part_of_speech="NOUN", case="THM".
+   - For copular statements like "The map is not the territory":
+     - Formative 1: "map" (part_of_speech="NOUN", case="THM", root_concept="map")
+     - Formative 2: "is not" (part_of_speech="VERB", root_concept="equivalence", polarity="NEGATIVE")
+     - Formative 3: "territory" (part_of_speech="NOUN", case="THM", root_concept="territory")
+   - Clauses with 'although', 'even though', 'despite' MUST use case="CON" (Concessive), NOT case="RSN" or "EFF"!
    - Output ONLY valid JSON matching the schema. No extra text."""
 
 SYSTEM_PROMPT_SINGLE = SYSTEM_PROMPT_PLAN

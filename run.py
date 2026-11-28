@@ -18,6 +18,42 @@ DEFAULT_SENTENCES = [
 ]
 
 
+def compute_retention_score(original_text: str, decompiled_text: str) -> tuple[float, list[str], list[str]]:
+    """Compute semantic concept retention ratio between original English and decompiled English."""
+    import re
+    stop_words = {
+        "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+        "to", "of", "and", "or", "in", "on", "at", "for", "with", "about",
+        "that", "this", "these", "those", "it", "its", "he", "she", "him", "her",
+        "they", "them", "their", "we", "us", "our", "you", "your", "i", "me", "my",
+        "can", "could", "would", "should", "will", "do", "does", "did", "how", "what",
+        "one", "deliberately", "repeatedly", "extremely", "very", "slightly", "himself", "herself",
+    }
+    def get_keywords(text: str) -> set[str]:
+        words = re.findall(r"[a-zA-Z]+", text.lower())
+        keywords = set()
+        for w in words:
+            if len(w) > 2 and w not in stop_words:
+                stem = w
+                if stem.endswith("ing") and len(stem) > 4:
+                    stem = stem[:-3]
+                elif stem.endswith("ed") and len(stem) > 3:
+                    stem = stem[:-2]
+                elif stem.endswith("s") and len(stem) > 3:
+                    stem = stem[:-1]
+                keywords.add(stem)
+        return keywords
+
+    orig_kws = get_keywords(original_text)
+    back_kws = get_keywords(decompiled_text)
+    if not orig_kws:
+        return 1.0, [], []
+    matched = orig_kws & back_kws
+    missing = orig_kws - back_kws
+    score = len(matched) / len(orig_kws)
+    return score, sorted(matched), sorted(missing)
+
+
 def run_batch(sentences: list[str], backend: str = "gemini", delay: float = 1.0) -> None:
     args = argparse.Namespace(
         offline=(backend == "offline"),
@@ -62,10 +98,18 @@ def run_batch(sentences: list[str], backend: str = "gemini", delay: float = 1.0)
                 # Decompile back to English (Round-Trip)
                 dec = decompile_sentence(ithkuil_phrase)
 
-                print(f"  Ithkuil : {ithkuil_phrase} ({elapsed:.2f}s)")
-                print(f"  Back    : {dec.natural_english}")
+                # Compute retention score
+                score, matched, missing = compute_retention_score(text, dec.natural_english)
+                pct = score * 100
+                status_icon = "🟢" if pct >= 80 else ("🟡" if pct >= 50 else "🔴")
+
+                print(f"  Ithkuil   : {ithkuil_phrase} ({elapsed:.2f}s)")
+                print(f"  Back      : {dec.natural_english}")
+                print(f"  Retention : {status_icon} {pct:.0f}% ({len(matched)}/{len(matched)+len(missing)} concepts: {', '.join(matched) or 'none'})")
+                if missing:
+                    print(f"  Lost      : {', '.join(missing)}")
                 if plan.discourse_notes:
-                    print(f"  Notes   : {plan.discourse_notes}")
+                    print(f"  Notes     : {plan.discourse_notes}")
             except Exception as exc:
                 print(f"  [ERROR] Translation failed: {exc}", file=sys.stderr)
 

@@ -143,6 +143,7 @@ SLOT_IX_VC: dict[Case, str] = {
     Case.COM: "eu",
     Case.LOC: "ia",
     Case.RSN: "ea",
+    Case.CON: "oe",
 }
 
 # Slot X (Cb): Official Bias consonantal suffixes

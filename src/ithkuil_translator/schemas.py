@@ -86,6 +86,7 @@ class Case(str, Enum):
     COM = "COM"  # Comitative (Accompaniment)
     LOC = "LOC"  # Locative (Location)
     RSN = "RSN"  # Reason (Motive/Trigger)
+    CON = "CON"  # Concessive (Although/Despite)
 
 
 class Aspect(str, Enum):
