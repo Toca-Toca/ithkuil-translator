@@ -211,6 +211,20 @@ class Formative(BaseModel):
             return [part.strip() for part in cleaned.split(",") if part.strip()]
         return v
 
+    @field_validator("referent_case", "object_referent_case", "proper_noun_case", mode="before")
+    @classmethod
+    def coerce_case(cls, v, info):
+        if v is None or (isinstance(v, str) and v.strip().upper() in ("", "NONE", "NULL")):
+            if info.field_name == "referent_case":
+                return Case.DAT.value
+            return Case.THM.value
+        if isinstance(v, str):
+            v_upper = v.strip().upper()
+            valid = {c.value for c in Case}
+            if v_upper in valid:
+                return v_upper
+        return v
+
 
 # Backward-compatibility alias
 FormativeSpec = Formative

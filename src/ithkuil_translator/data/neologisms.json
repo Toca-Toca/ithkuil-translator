@@ -23,5 +23,10 @@
     "cr": "zr",
     "gloss_en": "annoy",
     "gloss_id": "annoy"
+  },
+  "create": {
+    "cr": "pb",
+    "gloss_en": "create",
+    "gloss_id": "create"
   }
 }

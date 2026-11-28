@@ -410,6 +410,12 @@ def _coerce_plan_payload(data: dict[str, Any], original_text: str = "") -> Trans
                 if str(item.get("version", "")).upper() == "PRC":
                     item["version"] = "CPT"
                 item["aspect"] = "NONE"
+            if item.get("object_referent_case") is None:
+                item["object_referent_case"] = "THM"
+            if item.get("referent_case") is None:
+                item["referent_case"] = "DAT"
+            if item.get("proper_noun_case") is None:
+                item["proper_noun_case"] = "THM"
 
     if "clauses" in data:
         plan = TranslationPlan.model_validate(data)

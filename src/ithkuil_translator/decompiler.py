@@ -467,7 +467,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
                 core_en = f"it {'didn\'t' if is_past else 'doesn\'t'} {adv_pre}sound{deg_adv}"
             else:
                 core_en = f"it {adv_pre}{'sounded' if is_past else 'sounds'}{deg_adv}"
-        elif base in ("hate", "love", "like", "detest", "fear") and spec.part_of_speech == PartOfSpeech.VERB:
+        elif base in ("hate", "love", "like", "detest", "fear", "see", "hear", "know", "perceive") and spec.part_of_speech == PartOfSpeech.VERB:
             v_base = base
             if is_past:
                 v_form = _conjugate_past_en(v_base)
@@ -530,7 +530,11 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
         elif is_past:
             core_en = f"{subj_display} {adv_str}{_conjugate_past_en(verb)}"
         else:
-            core_en = f"{subj_display} {adv_str}{verb}"
+            if subj_display in ("he/she", "it", "one"):
+                v_pres = f"{verb}es" if verb.endswith(("ch", "sh", "s", "x", "z", "o")) else f"{verb}s"
+            else:
+                v_pres = verb
+            core_en = f"{subj_display} {adv_str}{v_pres}"
 
         if deg:
             core_en = f"{core_en} ({deg.strip()})"
