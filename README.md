@@ -1,21 +1,20 @@
 <div align="center">
 
-# English to New Ithkuil (Ithkuil IV) Translator
+# Bidirectional English ↔ New Ithkuil (Ithkuil IV) Translator
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Ithkuil IV](https://img.shields.io/badge/Spec-New%20Ithkuil%20(IV)-0F766E?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-20%20Passing-16A34A?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-23%20Passing-16A34A?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-0F172A?style=for-the-badge)
 
-A neuro-symbolic **English → New Ithkuil (Ithkuil IV)** translator that pairs structured LLM semantic parsing with a deterministic rule-based morphological compiler and schematic script renderer.
+A bidirectional neuro-symbolic **English ↔ New Ithkuil (Ithkuil IV)** translator combining structured LLM semantic parsing, a deterministic rule-based morphological compiler & decompiler, and a schematic script renderer.
 
 </div>
 
 ```
-English Input ──▶ Semantic Parser (LLM / Offline) ──▶ Pydantic TranslationPlan
-                                                               │
-SVG / PNG Grid ◀── Schematic Renderer ◀── Morphological Compiler (Slots II–X)
+Forward (EN → ITH): English ──▶ Semantic Parser (LLM / Offline) ──▶ Morphological Compiler (Slots II–X) ──▶ SVG/PNG Grid
+Reverse (ITH → EN): New Ithkuil ──▶ Deterministic Decompiler (Slots II–X) ──▶ Literal English / LLM Realizer
 ```
 
 ---
@@ -45,6 +44,9 @@ SVG / PNG Grid ◀── Schematic Renderer ◀── Morphological Compiler (Sl
    Renders compiled phrases into vector `.svg` or high-DPI `.png` grids (8 formatives per row by default).
 
    > **Note:** The SVG/PNG output is a **schematic slot-based visualization** (encoding root spine, version/function, configuration/mood/temporal modifiers, and case/bias strokes) designed for structural inspection—not John Quijada's hand-drawn calligraphic New Ithkuil orthography.
+
+4. **Morphological Decompiler (`src/ithkuil_translator/decompiler.py`)**
+   Deterministically parses New Ithkuil formatives, referentials, and bias suffixes back into Slots II–X (including official `affixes.json` degrees, `TNX` numbers `0–100`, aspect, mood, case, and evidentiality), producing a literal English breakdown offline or fluent English when paired with an LLM (`--to-en` / `--decode`).
 
 ## Examples
 
@@ -120,6 +122,12 @@ ithkuil-translate "1 2 3 4 5 6 7 8 9 10 11 25 99 100" --offline --svg numbers.pn
 
 # Inspect JSON semantic plan only
 ithkuil-translate "Clara finally found the signal." --gemini --json-only
+
+# Reverse mode: New Ithkuil -> English (deterministic slot breakdown + literal English)
+ithkuil-translate "attulurjó llh cü afţalá" --to-en --offline
+
+# Reverse mode with fluent English realization via Gemini
+ithkuil-translate "lo arţtulurjäktokmohó" --to-en --gemini
 ```
 
 ## Running Tests

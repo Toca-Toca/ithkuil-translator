@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 
+from .decompiler import decompile_sentence
 from .lexicon import load_roots_json
 from .morphology import MorphologicalCompiler
 from .parser import (
@@ -167,6 +168,13 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional path to an additional root lexicon JSON file",
     )
+    ap.add_argument(
+        "--to-en",
+        "--decode",
+        dest="to_en",
+        action="store_true",
+        help="Reverse mode: translate/decompile New Ithkuil (Ithkuil IV) back into English",
+    )
     ap.add_argument("--json-only", action="store_true", help="Print only the Semantic Parser JSON plan")
 
     args = ap.parse_args(argv)
@@ -189,6 +197,64 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     compiler = MorphologicalCompiler()
+
+    if args.to_en:
+        use_llm = args.gemini or args.backend in ("gemini", "ollama") or (
+            args.backend == "llamacpp" and args.llamacpp_url is not None
+        )
+        try:
+            if use_llm:
+                with ctx:
+                    decoded = decompile_sentence(args.text, llm_parser=parser)
+            else:
+                decoded = decompile_sentence(args.text)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        if args.json_only:
+            payload = {
+                "input": decoded.input_text,
+                "literal_english": decoded.literal_english,
+                "natural_english": decoded.natural_english,
+                "notes": decoded.notes,
+                "formatives": [f.spec.model_dump(mode="json") for f in decoded.formatives],
+            }
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            return 0
+
+        print("=== NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION ===")
+        print(f"Ithkuil : {decoded.input_text}")
+        print(f"English : {decoded.natural_english}")
+        if decoded.literal_english != decoded.natural_english:
+            print(f"Literal : {decoded.literal_english}")
+        if decoded.notes:
+            print(f"Notes   : {decoded.notes}")
+        print()
+
+        for idx, item in enumerate(decoded.formatives, start=1):
+            print(f"--- Formative #{idx}: {item.source_phrase} ---")
+            if item.referential_gloss:
+                print(f"Referent: {item.referential_gloss}")
+            print(f"Gloss   : {item.gloss}")
+            print(f"Literal : {item.literal_english}")
+            print(f"Stress  : {item.stress}")
+            print("Slot Breakdown:")
+            for k, v in item.slots.items():
+                print(f"  - {k}: {v}")
+            print()
+
+        if args.svg:
+            compiled_for_svg = [compiler.compile_formative(f.spec) for f in decoded.formatives]
+            if args.svg.suffix.lower() == ".png":
+                render_sentence_png(compiled_for_svg, args.svg, title=decoded.natural_english)
+                print(f"PNG script saved to: {args.svg}")
+            else:
+                svg_content = render_sentence_svg(compiled_for_svg, title=decoded.natural_english)
+                args.svg.parent.mkdir(parents=True, exist_ok=True)
+                args.svg.write_text(svg_content, encoding="utf-8")
+                print(f"SVG script saved to: {args.svg}")
+        return 0
 
     with ctx:
         plan = _parse_with_sentence_split(parser, args.text)

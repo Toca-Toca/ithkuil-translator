@@ -549,3 +549,96 @@ def test_cli_save_api_key_and_missing_key_error(tmp_path: Path, monkeypatch, cap
     with patch("ithkuil_translator.parser._resolve_gemini_api_key", return_value=None):
         assert cli_main(["Hello", "--gemini"]) == 1
         assert "GEMINI_API_KEY not found" in capsys.readouterr().err
+
+
+def test_decompiler_greeting_and_roundtrip_morphology():
+    """New Ithkuil -> English decompiler accurately decodes slots, affixes, biases, and round-trips."""
+    from ithkuil_translator.decompiler import decompile_sentence
+
+    dec = decompile_sentence("attulurjó llh cü afţalá")
+    assert len(dec.formatives) == 2
+    assert dec.formatives[0].root_entry.cr == "tt"
+    assert dec.formatives[0].spec.agency_intent == AgencyIntent.DELIBERATE
+    assert dec.formatives[0].spec.emotion_valence == EmotionValence.JOY
+    assert dec.formatives[1].spec.referent == "2m"
+    assert dec.formatives[1].spec.referent_case == Case.DAT
+    assert dec.formatives[1].root_entry.cr == "fţ"
+    assert dec.formatives[1].spec.evidentiality == Evidentiality.EXPERIENTIAL
+
+    # Round-trip complex compiled sentences back through decompiler & re-compiler
+    compiler = MorphologicalCompiler()
+    complex_specs = [
+        Formative(
+            root_concept="study",
+            aspect=Aspect.CNT,
+            temporal_context="PAST",
+            agency_intent=AgencyIntent.DELIBERATE,
+            extra_affixes=["TME:D7"],
+            case=Case.ACT,
+            referent="1m",
+            referent_case=Case.ACT,
+        ),
+        Formative(
+            root_concept="eat",
+            version=Version.CPT,
+            polarity="NEGATIVE",
+            temporal_context="PAST",
+            mood=Mood.SUB,
+            essence=Essence.RPV,
+            case=Case.EFF,
+            referent="1m",
+            referent_case=Case.ACT,
+        ),
+        Formative(
+            root_concept="hunger",
+            function=Function.STA,
+            intensity="EXTREME",
+            emotion_valence=EmotionValence.REGRET,
+            case=Case.THM,
+            referent="1m",
+            referent_case=Case.DAT,
+        ),
+    ]
+    compiled = [compiler.compile_formative(s) for s in complex_specs]
+    ithkuil_text = " ".join(c.full_phrase for c in compiled)
+    re_decoded = decompile_sentence(ithkuil_text)
+    assert len(re_decoded.formatives) == 3
+    for orig, dec_item in zip(compiled, re_decoded.formatives):
+        recompiled = compiler.compile_formative(dec_item.spec)
+        assert recompiled.full_phrase == orig.full_phrase
+
+
+def test_decompiler_numbers_zero_to_hundred():
+    """Numbers 0..10, 11..99 (TNX), and 100 must decompile back to exact digits."""
+    from ithkuil_translator.decompiler import decompile_sentence
+
+    parser = OfflineHeuristicParser()
+    compiler = MorphologicalCompiler()
+    plan = parser.parse_plan("0 1 10 11 25 50 99 100")
+    compiled = compiler.compile_plan(plan)
+    text = " ".join(c.full_phrase for c in compiled)
+
+    dec = decompile_sentence(text)
+    assert [f.literal_english for f in dec.formatives] == ["0", "1", "10", "11", "25", "50", "99", "100"]
+
+
+def test_cli_to_en_offline_and_mock_gemini(capsys):
+    """CLI --to-en works offline deterministically and with --gemini fluent synthesis."""
+    rc = cli_main(["attulurjó llh cü afţalá", "--to-en", "--offline"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "NEW ITHKUIL (ITHKUIL IV) -> ENGLISH DECOMPILATION" in out
+    assert "Slot III (Cr - Root): tt" in out
+
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = json.dumps(
+        {"choices": [{"message": {"content": json.dumps({"english": "Hi! How are you doing?", "notes": "Joyful greeting"})}}]}
+    ).encode("utf-8")
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with patch("ithkuil_translator.parser.urllib.request.urlopen", return_value=mock_resp):
+        rc2 = cli_main(["attulurjó llh cü afţalá", "--to-en", "--gemini", "--api-key", "test-key"])
+    assert rc2 == 0
+    out2 = capsys.readouterr().out
+    assert "Hi! How are you doing?" in out2
