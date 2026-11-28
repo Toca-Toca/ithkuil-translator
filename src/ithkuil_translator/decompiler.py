@@ -118,8 +118,10 @@ Rules:
 2. Follow `illocution` strictly:
    - ONLY render a clause as a question ('?') when `illocution == 'IRG'`.
    - When `illocution == 'ASR'`, NEVER turn it into a question — render it as a statement/declaration.
-3. Note that `DLB.D9` ('deliberate') on a greeting or everyday action simply indicates intentionality — translate naturally ("Hello!" / "Greetings!"), not awkwardly ("deliberately greeting").
-4. Do NOT invent concepts or illocutions not grounded in the slots. Output ONLY valid JSON:
+3. Follow `temporal` and `aspect` strictly:
+   - Use "used to" ONLY when `aspect == 'HAB'`! Plain `PAST` or `CPT`+`RTR` must be simple past or present perfect ("I finished", "I have finished"), NEVER "used to".
+   - Do NOT force awkward "deliberately/intentionally" for `DLB.D9` on everyday actions or greetings ("I finished", "Greetings!", "laughing").
+4. Do NOT invent concepts, habitual habits, or illocutions not grounded in the slots. Output ONLY valid JSON:
 {"english": "string", "notes": "optional brief note or null"}"""
 
 

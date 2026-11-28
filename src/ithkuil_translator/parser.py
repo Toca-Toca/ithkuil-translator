@@ -103,7 +103,7 @@ STRICT RULES:
    - NEVER drop an opening greeting ("Hi", "Hello") in a compound/multi-clause sentence — emit a separate clause with root_concept="salutation".
    - PROPER NOUNS: Put ONLY genuine person names, organization names, or place names (e.g. "Yanto", "Tacco", "Clara", "Budi", "MIT") in "proper_noun" and set "proper_noun_case" (THM for named/called entities, ACT/ERG for agents, LOC for places). NEVER put ordinary English words, prepositions, conjunctions, or ALL-CAPS words like "WITHOUT", "IN", "PROVIDED", "WARRANTY", "SOFTWARE", "SHALL", "EVENT" into "proper_noun"!
    - Prefer unambiguous base words: use 'observe'/'see' instead of 'watch' (when watching), 'write' instead of 'type' (when typing text), 'aim'/'channel' instead of 'target' (verb), 'name' instead of 'call' (naming someone).
-   - Do NOT create separate clauses for bare time durations like "For six years" (instead, attach duration affixes like 'TME:D7' or 'TD1:D7' to the main verb's `extra_affixes`).
+   - Do NOT create separate clauses for bare time durations like "For six years" (instead, attach duration affixes like 'TME:D7' or 'TD1:D7' to the main verb's `extra_affixes`), NOR for connective/filler adverbs like "also", "too", "even", "just" (NEVER emit a standalone clause with root_concept="addition" for "also"!).
 5. RELATIONAL NOUN PHRASES & PHILOSOPHICAL RELATIONS ("X of Y", e.g. "absence of evidence", "evidence of absence"):
    - When a statement relates noun phrases (e.g. "The absence of evidence is not evidence of absence"):
      DO NOT collapse "absence of evidence" into a single verb or lose either noun!
@@ -263,6 +263,18 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         if len(heuristic.clauses) >= 2:
             plan.clauses = heuristic.clauses
 
+    # Drop accidental standalone clauses for bare filler/connective adverbs or bare pronoun tokens ('also', 'I')
+    if len(plan.clauses) >= 2:
+        filtered = [
+            c for c in plan.clauses
+            if not (
+                c.root_concept.strip().lower() in {"addition", "also", "too", "even", "just", "i", "me", "my"}
+                and (c.source_token or "").strip().lower() in {"also", "too", "even", "just", "i", "i also"}
+            )
+        ]
+        if filtered:
+            plan.clauses = filtered
+
     for clause in plan.clauses:
         rc = clause.root_concept.strip().lower()
         # Convert standalone numeric root concepts (11..99 -> unit + TNX; 4-digit years -> 'year' + Carrier)
@@ -396,6 +408,7 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
         elif (
             sentence_has_past
             and clause.temporal_context == "PRESENT"
+            and clause.part_of_speech != PartOfSpeech.NOUN
             and clause.root_concept not in ("salutation", "laughter", "laugh", "joy")
             and not (check_tokens & present_finite)
         ):
@@ -410,13 +423,17 @@ def _normalize_plan_semantics(plan: TranslationPlan, original_text: str) -> Tran
                 if aff.upper() not in ("TME:D1", "TME:D2", "TME:D3", "TME:D4")
             ]
 
-        # Strip hallucinated HAB ('used to' / 'repeatedly') unless explicit habitual cues exist
-        hab_cues = {"repeatedly", "usually", "always", "often", "habitually"}
+        # Strip hallucinated HAB ('used to' / 'repeatedly') and unprompted FRQ unless explicit frequency cues exist
+        hab_cues = {"repeatedly", "usually", "always", "often", "habitually", "frequently", "constantly", "sometimes", "rarely", "seldom", "daily", "monthly"}
         has_hab_cue = bool(check_tokens & hab_cues) or any(
             p in check_text for p in ("used to", "every day", "every week", "every night", "every time")
         )
         if clause.aspect == Aspect.HAB and not has_hab_cue:
             clause.aspect = Aspect.NONE
+        if clause.extra_affixes and not has_hab_cue and len(lower.split()) >= 2:
+            clause.extra_affixes = [
+                aff for aff in clause.extra_affixes if not aff.upper().startswith("FRQ:")
+            ]
 
         # Detect basic Aspect if omitted by the LLM
         if clause.aspect == Aspect.NONE:

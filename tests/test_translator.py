@@ -1268,6 +1268,18 @@ def test_stability_no_hallucinated_tme_hab_and_project_identity() -> None:
     assert norm.clauses[1].aspect == Aspect.NONE
     assert norm.clauses[1].temporal_context == "PRESENT"
 
+    # Filler adverb 'also' -> 'addition' standalone clause and unprompted FRQ affixes are dropped
+    plan2 = TranslationPlan(
+        clauses=[
+            Formative(root_concept="addition", source_token="also"),
+            Formative(root_concept="week", extra_affixes=["FRQ:D7"], source_token="weekly"),
+            Formative(root_concept="laugh", extra_affixes=["FRQ:D5"], source_token="hahaha"),
+        ]
+    )
+    norm2 = _normalize_plan_semantics(plan2, "I also finished my weekly project today, hahaha")
+    assert len(norm2.clauses) == 2
+    assert all(not any(a.startswith("FRQ:") for a in c.extra_affixes) for c in norm2.clauses)
+
 
 
 
