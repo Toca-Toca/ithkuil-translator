@@ -351,6 +351,14 @@ def _be_form(subj: str, is_past: bool) -> str:
     return "is"
 
 
+def _is_number_formative(root_entry: RootEntry, spec: Formative) -> bool:
+    return (
+        spec.part_of_speech == PartOfSpeech.NOUN
+        and spec.function == Function.STA
+        and root_entry.gloss_en.strip().lower() in _NUMBER_WORDS
+    )
+
+
 def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
     """Deterministically synthesize clean natural English for one DecompiledFormative.
 
@@ -360,7 +368,7 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
     root_entry = item.root_entry
     affixes = item.affixes
 
-    if root_entry.gloss_en.strip().lower() in _NUMBER_WORDS:
+    if _is_number_formative(root_entry, spec):
         return item.literal_english, False
 
     base = _clean_root_label(root_entry)
@@ -420,18 +428,32 @@ def _render_natural_clause(item: DecompiledFormative) -> tuple[str, bool]:
     prefix_cond = "if " if spec.mood == Mood.SUB else ""
 
     if spec.function == Function.STA or spec.part_of_speech == PartOfSpeech.NOUN:
-        pred = _STATIVE_ADJ_EN.get(base, base)
-        if pred == "adequacy":
-            pred = "adequate"
-        be = _be_form(subj_display, is_past)
-        neg_tok = " not" if is_neg else ""
-        if is_irg:
-            core_en = f"{be} {subj_display}{neg_tok} {deg}{pred}?"
-        elif is_future:
-            core_en = f"{subj_display} will{' not' if is_neg else ''} be {deg}{pred}"
+        adv_str = (" " + " ".join(advs)) if advs else ""
+        if base == "name" and spec.part_of_speech == PartOfSpeech.VERB:
+            be = _be_form(subj_display, is_past)
+            neg_tok = " not" if is_neg else ""
+            core_en = f"{be} {subj_display}{neg_tok} {deg}named?" if is_irg else f"{subj_display} {be}{neg_tok}{adv_str} {deg}named"
+        elif base in ("hear", "listen") and spec.part_of_speech == PartOfSpeech.VERB and subj_display == "it":
+            adv_pre = (" ".join(advs) + " ") if advs else ""
+            deg_adv = {"extremely ": " intensely", "very ": " strongly", "slightly ": " faintly"}.get(deg, "")
+            if is_irg:
+                core_en = f"{'did' if is_past else 'does'} it sound{deg_adv}?"
+            elif is_neg:
+                core_en = f"it {'didn\'t' if is_past else 'doesn\'t'} {adv_pre}sound{deg_adv}"
+            else:
+                core_en = f"it {adv_pre}{'sounded' if is_past else 'sounds'}{deg_adv}"
         else:
-            adv_str = (" " + " ".join(advs)) if advs else ""
-            core_en = f"{subj_display} {be}{neg_tok}{adv_str} {deg}{pred}"
+            pred = _STATIVE_ADJ_EN.get(base, base)
+            if pred == "adequacy":
+                pred = "adequate"
+            be = _be_form(subj_display, is_past)
+            neg_tok = " not" if is_neg else ""
+            if is_irg:
+                core_en = f"{be} {subj_display}{neg_tok} {deg}{pred}?"
+            elif is_future:
+                core_en = f"{subj_display} will{' not' if is_neg else ''} be {deg}{pred}"
+            else:
+                core_en = f"{subj_display} {be}{neg_tok}{adv_str} {deg}{pred}"
     else:
         verb = "greet" if base == "salutation" else base
         adv_str = (" ".join(advs) + " ") if advs else ""
@@ -496,7 +518,7 @@ def _render_natural_english_python(decoded: list[DecompiledFormative]) -> str:
     """Assemble deterministic natural English sentences from decompiled formatives."""
     if not decoded:
         return ""
-    if all(d.root_entry.gloss_en.strip().lower() in _NUMBER_WORDS for d in decoded):
+    if all(_is_number_formative(d.root_entry, d.spec) for d in decoded):
         return " ".join(d.literal_english for d in decoded)
 
     out_parts: list[str] = []
@@ -526,8 +548,8 @@ def _render_english_clause(
     """Build a deterministic literal English clause from decoded morphological slots."""
     base_gloss = root_entry.gloss_en.split("/")[0].strip()
 
-    # Handle official Section 6.4.1 numbers (0..10, 11..99 with TNX, 100)
-    if root_entry.gloss_en.strip().lower() in _NUMBER_WORDS:
+    # Handle official Section 6.4.1 numbers (0..10, 11..99 with TNX, 100) for NOUN/STA only
+    if _is_number_formative(root_entry, spec):
         base_num = _NUMBER_WORDS[root_entry.gloss_en.strip().lower()]
         for aff in affixes:
             if aff.abbr == "TNX" and 1 <= aff.degree <= 9:
@@ -719,7 +741,12 @@ def decompile_formative(
             cb_str = cb_clean
 
     agency, intensity, polarity, temporal, extra_affixes = _apply_affixes_to_spec(affixes)
-    if spec_is_timeless := (root_entry.gloss_en.strip().lower() in _NUMBER_WORDS):
+    spec_is_timeless = (
+        pos == PartOfSpeech.NOUN
+        and function == Function.STA
+        and root_entry.gloss_en.strip().lower() in _NUMBER_WORDS
+    )
+    if spec_is_timeless:
         temporal = "TIMELESS"
 
     spec = Formative(

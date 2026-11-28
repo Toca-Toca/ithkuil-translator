@@ -621,12 +621,31 @@ def test_decompiler_numbers_zero_to_hundred():
 
     parser = OfflineHeuristicParser()
     compiler = MorphologicalCompiler()
-    plan = parser.parse_plan("0 1 10 11 25 50 99 100")
+    plan = parser.parse_plan("0 1 2 10 11 25 50 99 100")
     compiled = compiler.compile_plan(plan)
     text = " ".join(c.full_phrase for c in compiled)
 
     dec = decompile_sentence(text)
-    assert [f.literal_english for f in dec.formatives] == ["0", "1", "10", "11", "25", "50", "99", "100"]
+    assert [f.literal_english for f in dec.formatives] == ["0", "1", "2", "10", "11", "25", "50", "99", "100"]
+
+
+def test_neologism_no_collision_and_stative_verbs():
+    """Neologisms never collide with official Cr roots (e.g. 'vr'), and name/hear STA read naturally."""
+    from ithkuil_translator.decompiler import decompile_sentence
+    from ithkuil_translator.lexicon import ROOT_LEXICON
+
+    official_crs = {e.cr for e in ROOT_LEXICON.values()}
+    neo = lookup_root("zzq_unlikely_neologism_xyz")
+    assert neo.is_neologism
+    assert neo.cr not in official_crs
+
+    # 'call' resolves to official root 'name' (dn), and 'learn' resolves to 'study' (rţt)
+    assert lookup_root("call").cr == "dn"
+    assert lookup_root("learn").cr == "rţt"
+
+    dec = decompile_sentence("lü adnalá co adnulurjó rü akţaloţmé llh")
+    assert "I am named." in dec.natural_english
+    assert "It apparently sounds strongly (joyfully)." in dec.natural_english
 
 
 def test_cli_to_en_offline_and_mock_gemini(capsys):

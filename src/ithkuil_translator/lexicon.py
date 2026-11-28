@@ -220,13 +220,21 @@ def lookup_root(concept: str) -> RootEntry:
             if target in ROOT_LEXICON:
                 return ROOT_LEXICON[target]
 
+    used_crs = {entry.cr for entry in ROOT_LEXICON.values()}
     digest = hashlib.sha256(key.encode("utf-8")).digest()
-    c1 = _FALLBACK_CONSONANTS[digest[0] % len(_FALLBACK_CONSONANTS)]
-    c2 = _FALLBACK_CONSONANTS[digest[1] % len(_FALLBACK_CONSONANTS)]
-    if c1 == c2:
-        c2 = _FALLBACK_CONSONANTS[(digest[1] + 3) % len(_FALLBACK_CONSONANTS)]
+    n = len(_FALLBACK_CONSONANTS)
+    i1 = digest[0] % n
+    i2 = digest[1] % n
+    cr = f"{_FALLBACK_CONSONANTS[i1]}{_FALLBACK_CONSONANTS[(i2 + 3) % n]}"
+    for offset in range(n * n):
+        c1 = _FALLBACK_CONSONANTS[(i1 + offset // n) % n]
+        c2 = _FALLBACK_CONSONANTS[(i2 + offset % n) % n]
+        cand_cr = f"{c1}{c2}"
+        if c1 != c2 and cand_cr not in used_crs:
+            cr = cand_cr
+            break
     return RootEntry(
-        cr=f"{c1}{c2}",
+        cr=cr,
         gloss_en=key,
         gloss_id=key,
         is_neologism=True,

@@ -120,11 +120,6 @@
       "gloss_en": "write / inscribe",
       "gloss_id": "tulis / menulis"
     },
-    "learn": {
-      "cr": "dn",
-      "gloss_en": "learn / study",
-      "gloss_id": "belajar"
-    },
     "teach": {
       "cr": "dň",
       "gloss_en": "teach / instruct",
@@ -249,11 +244,6 @@
       "cr": "f",
       "gloss_en": "fire / flame",
       "gloss_id": "api"
-    },
-    "house": {
-      "cr": "ks",
-      "gloss_en": "house / dwelling",
-      "gloss_id": "rumah"
     },
     "school": {
       "cr": "kd",
@@ -13590,6 +13580,9 @@
     "slate": "schedule",
     "relic": "past",
     "hi": "salutation",
-    "hello": "salutation"
+    "hello": "salutation",
+    "learn": "study",
+    "house": "abode",
+    "call": "name"
   }
 }

@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Ithkuil IV](https://img.shields.io/badge/Spec-New%20Ithkuil%20(IV)-0F766E?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-24%20Passing-16A34A?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-25%20Passing-16A34A?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-0F172A?style=for-the-badge)
 
 A bidirectional neuro-symbolic **English ↔ New Ithkuil (Ithkuil IV)** translator combining structured LLM semantic parsing, a deterministic rule-based morphological compiler & decompiler, and a schematic script renderer.
