@@ -11,20 +11,69 @@ class PartOfSpeech(str, Enum):
 
 
 class Configuration(str, Enum):
-    UPX = "UPX"  # Single entity (Uniplex)
-    DPX = "DPX"  # Pair (Duplex)
-    MSS = "MSS"  # Group/mass (Multiplex)
+    # 20 official New Ithkuil configurations (Plexity x Separability x Similarity)
+    UPX = "UPX"  # Uniplex
+    DPX = "DPX"  # Duplex
+    MSS = "MSS"  # Multiplex / similar / separate
+    DSS = "DSS"  # Duplex / similar / separate
+    MSC = "MSC"  # Multiplex / similar / connected
+    DSC = "DSC"  # Duplex / similar / connected
+    MSF = "MSF"  # Multiplex / similar / fused
+    DSF = "DSF"  # Duplex / similar / fused
+    MDS = "MDS"  # Multiplex / dissimilar / separate
+    DDS = "DDS"  # Duplex / dissimilar / separate
+    MDC = "MDC"  # Multiplex / dissimilar / connected
+    DDC = "DDC"  # Duplex / dissimilar / connected
+    MDF = "MDF"  # Multiplex / dissimilar / fused
+    DDF = "DDF"  # Duplex / dissimilar / fused
+    MFS = "MFS"  # Multiplex / fuzzy / separate
+    DFS = "DFS"  # Duplex / fuzzy / separate
+    MFC = "MFC"  # Multiplex / fuzzy / connected
+    DFC = "DFC"  # Duplex / fuzzy / connected
+    MFF = "MFF"  # Multiplex / fuzzy / fused
+    DFF = "DFF"  # Duplex / fuzzy / fused
 
 
 class Perspective(str, Enum):
-    M = "M"  # Monadic / Specific
-    G = "G"  # Generic / General
-    N = "N"  # Nomic / Natural law
+    M = "M"  # Monadic
+    G = "G"  # Agglomerative
+    N = "N"  # Nomic
+    A = "A"  # Abstract
 
 
 class Essence(str, Enum):
     NRM = "NRM"  # Real / Normal
     RPV = "RPV"  # Hypothetical / Imaginary (Representative)
+
+
+class Affiliation(str, Enum):
+    CSL = "CSL"  # Consolidative
+    ASO = "ASO"  # Associative
+    COA = "COA"  # Coalescent
+    VAR = "VAR"  # Variative
+
+
+class Extension(str, Enum):
+    DEL = "DEL"  # Delimitive
+    PRX = "PRX"  # Proximal
+    ICP = "ICP"  # Inceptive
+    ATV = "ATV"  # Attenuative
+    GRA = "GRA"  # Graduative
+    DPL = "DPL"  # Depletive
+
+
+class Context(str, Enum):
+    EXS = "EXS"  # Existential
+    FNC = "FNC"  # Functional
+    RPS = "RPS"  # Representational
+    AMG = "AMG"  # Amalgamative
+
+
+class Specification(str, Enum):
+    BSC = "BSC"  # Basic
+    CTE = "CTE"  # Contential
+    CSV = "CSV"  # Constitutive
+    OBJ = "OBJ"  # Objective
 
 
 class Version(str, Enum):
@@ -199,6 +248,10 @@ class Formative(BaseModel):
     part_of_speech: PartOfSpeech = Field(default=PartOfSpeech.VERB)
     configuration: Configuration = Field(default=Configuration.UPX)
     perspective: Perspective = Field(default=Perspective.M)
+    affiliation: Affiliation = Field(default=Affiliation.CSL)
+    extension: Extension = Field(default=Extension.DEL)
+    context: Context = Field(default=Context.EXS)
+    specification: Specification = Field(default=Specification.BSC)
     essence: Essence = Field(default=Essence.NRM)
     version: Version = Field(default=Version.PRC)
     function: Function = Field(default=Function.DYN)

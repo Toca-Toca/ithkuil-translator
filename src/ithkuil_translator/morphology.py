@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .ca import build_ca, vr_affix
+from .categories import resolve_semantic
 from .lexicon import RootEntry, lookup_affix, lookup_root
 from .schemas import (
     AgencyIntent,
@@ -355,6 +357,13 @@ def _build_slot_vii(spec: Formative) -> tuple[str, list[str]]:
 
     for raw_aff in spec.extra_affixes:
         part = raw_aff.strip()
+        sem = resolve_semantic(part)
+        if sem is not None:
+            _cs, _deg, _label = sem
+            _vx = _TYPE1_DEGREE_VOWELS[_deg]
+            affixes.append(f"{_vx}{_cs}")
+            notes.append(f"{_label}:{_vx}{_cs}")
+            continue
         deg = 1
         if ":" in part:
             code_part, deg_part = part.split(":", 1)
@@ -467,8 +476,8 @@ class MorphologicalCompiler:
         effective_stem = root_entry.stem if (spec.stem == 1 and root_entry.stem in (1, 2, 3)) else spec.stem
         vv = SLOT_II_VV[(effective_stem, spec.version)]
         cr = root_entry.cr
-        vr = SLOT_IV_VR[spec.function]
-        ca = _CA_TABLE[(spec.configuration, spec.perspective, spec.essence)]
+        vr = vr_affix(spec.function, spec.specification, spec.context)
+        ca = build_ca(spec.configuration, spec.affiliation, spec.extension, spec.perspective, spec.essence)
         vxcs, vxcs_notes = _build_slot_vii(spec)
 
         vn = SLOT_VIII_VN_ASPECT[spec.aspect]
