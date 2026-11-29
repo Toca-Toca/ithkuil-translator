@@ -2,7 +2,7 @@
 
 from enum import Enum
 from typing import Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class PartOfSpeech(str, Enum):
@@ -417,10 +417,35 @@ class Formative(BaseModel):
 FormativeSpec = Formative
 
 
+class Register(str, Enum):
+    """New Ithkuil Register (Chapter 8.3): mode of personal communication.
+
+    The default NRR value is unmarked; every other value is shown by an
+    initial Register adjunct (before the clause) and an optional counterpart
+    final adjunct (after the clause).
+    """
+
+    NRR = "NRR"  # Narrative (default register, unmarked)
+    DSV = "DSV"  # Discursive (direct speech)
+    PNT = "PNT"  # Parenthetical (parenthetical aside)
+    SPF = "SPF"  # Specificative (proper name of preceding referent)
+    EXM = "EXM"  # Exemplificative (for example, ...)
+    CGT = "CGT"  # Cogitant (silent / subjective thoughts)
+    END = "END"  # Carrier-end (end of term/phrase governed by carrier)
+
+
 class TranslationPlan(BaseModel):
     """Wrapper containing decomposed clause formatives and discourse notes."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     clauses: list[Formative] = Field(..., min_length=1)
+    register_mode: Register = Field(
+        default=Register.NRR,
+        alias="register",
+        description="Register of the whole plan (NRR default = unmarked). Stored as "
+        "register_mode so the field name does not shadow BaseModel.register.",
+    )
     discourse_notes: Optional[str] = Field(default=None)
     modern_vocabulary: dict[str, dict[str, str]] = Field(
         default_factory=dict,
@@ -449,6 +474,13 @@ class TranslationPlan(BaseModel):
 class SentenceSpec(BaseModel):
     """Semantic representation of a multi-clause sentence (backward compatibility)."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     original_text: str = Field(..., min_length=1)
     formatives: list[Formative] = Field(..., min_length=1)
+    register_mode: Register = Field(
+        default=Register.NRR,
+        alias="register",
+        description="Register of the sentence (NRR default = unmarked)",
+    )
     notes: Optional[str] = Field(default=None)

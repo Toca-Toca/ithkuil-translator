@@ -14,11 +14,12 @@ Uses official New Ithkuil tables (ithkuil.net & data/affixes.json):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .ca import build_ca, vr_affix
 from .categories import resolve_semantic
 from .lexicon import RootEntry, lookup_affix, lookup_root
+from .register import register_adjuncts
 from .schemas import (
     AgencyIntent,
     Aspect,
@@ -322,10 +323,14 @@ class CompiledFormative:
     referential: CompiledReferential | None = None
     object_referential: CompiledReferential | None = None
     carrier: CompiledCarrierAdjunct | None = None
+    register_initial: str | None = None
+    register_final: str | None = None
 
     @property
     def full_phrase(self) -> str:
         parts = []
+        if self.register_initial:
+            parts.append(self.register_initial)
         if self.referential:
             parts.append(self.referential.word)
         parts.append(self.word)
@@ -333,6 +338,8 @@ class CompiledFormative:
             parts.append(self.object_referential.word)
         if self.carrier:
             parts.append(self.carrier.word)
+        if self.register_final:
+            parts.append(self.register_final)
         return " ".join(parts)
 
 
@@ -464,6 +471,24 @@ def _compile_carrier(proper_noun: str | None, case: Case) -> CompiledCarrierAdju
     )
 
 
+def _apply_register(compiled: list[CompiledFormative], register) -> list[CompiledFormative]:
+    """Attach the official Register adjuncts to the first/last compiled clause.
+
+    Registers are phrase-level, so the initial adjunct goes before the first
+    clause and the final adjunct after the last one. NRR is unmarked, which
+    leaves the compiled output untouched.
+    """
+    initial, final = register_adjuncts(register)
+    if not compiled or (initial is None and final is None):
+        return compiled
+    if len(compiled) == 1:
+        compiled[0] = replace(compiled[0], register_initial=initial, register_final=final)
+    else:
+        compiled[0] = replace(compiled[0], register_initial=initial)
+        compiled[-1] = replace(compiled[-1], register_final=final)
+    return compiled
+
+
 class MorphologicalCompiler:
     """Deterministic official New Ithkuil (Ithkuil IV) compiler from Formative / TranslationPlan."""
 
@@ -476,7 +501,10 @@ class MorphologicalCompiler:
         effective_stem = root_entry.stem if (spec.stem == 1 and root_entry.stem in (1, 2, 3)) else spec.stem
         vv = SLOT_II_VV[(effective_stem, spec.version)]
         cr = root_entry.cr
-        vr = vr_affix(spec.function, spec.specification, spec.context)
+        # Slot IV VR sits immediately after Cr; the RPS context switches to its
+        # alternate form when the preceding sound is -y- (i-forms) / -w- (u-forms).
+        _preceding = (vv + cr)[-1:] or None
+        vr = vr_affix(spec.function, spec.specification, spec.context, preceding=_preceding)
         ca = build_ca(spec.configuration, spec.affiliation, spec.extension, spec.perspective, spec.essence)
         vxcs, vxcs_notes = _build_slot_vii(spec)
 
@@ -588,7 +616,9 @@ class MorphologicalCompiler:
         )
 
     def compile_plan(self, plan: TranslationPlan) -> list[CompiledFormative]:
-        return [self.compile_formative(clause) for clause in plan.clauses]
+        compiled = [self.compile_formative(clause) for clause in plan.clauses]
+        return _apply_register(compiled, plan.register_mode)
 
     def compile_sentence(self, sentence: SentenceSpec) -> list[CompiledFormative]:
-        return [self.compile_formative(f) for f in sentence.formatives]
+        compiled = [self.compile_formative(f) for f in sentence.formatives]
+        return _apply_register(compiled, sentence.register_mode)

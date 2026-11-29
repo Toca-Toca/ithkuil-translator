@@ -123,6 +123,38 @@ VR_AFFIX: dict[tuple[str, str, str], str] = {
 }
 
 
-def vr_affix(function, specification="BSC", context="EXS") -> str:
-    """Return the official Slot IV VR affix for Function x Specification x Context."""
-    return VR_AFFIX[(_v(function), _v(specification), _v(context))]
+# Alternate RPS (Representational) forms, used per the official grammar note:
+#   "For the four RPS forms beginning with -i-, the alternate forms shown are
+#    used when immediately preceded by -y-; for the four RPS forms beginning
+#    with -u-, the alternate forms shown are used when immediately preceded
+#    by -w-".
+RPS_ALT: dict[tuple[str, str, str], str] = {
+    # STA family (primary RPS form begins with i-) -> alternate when preceded by -y-
+    ("STA", "BSC", "RPS"): "u\u00e4",
+    ("STA", "CTE", "RPS"): "u\u00eb",
+    ("STA", "CSV", "RPS"): "\u00fc\u00e4",
+    ("STA", "OBJ", "RPS"): "\u00fc\u00eb",
+    # DYN family (primary RPS form begins with u-) -> alternate when preceded by -w-
+    ("DYN", "BSC", "RPS"): "i\u00e4",
+    ("DYN", "CTE", "RPS"): "i\u00eb",
+    ("DYN", "CSV", "RPS"): "\u00f6\u00e4",
+    ("DYN", "OBJ", "RPS"): "\u00f6\u00eb",
+}
+
+
+def vr_affix(function, specification="BSC", context="EXS", preceding=None) -> str:
+    """Return the official Slot IV VR affix for Function x Specification x Context.
+
+    ``preceding`` is the sound immediately before the VR slot (i.e. the final
+    phoneme of the root Cr). It only matters for the RPS context: an -i- form
+    takes its alternate when preceded by ``y``, an -u- form when preceded by
+    ``w``. When ``preceding`` is None (or anything else) the primary form is
+    returned, preserving the previous behaviour.
+    """
+    f, s, c = _v(function), _v(specification), _v(context)
+    if c == "RPS" and preceding in ("y", "w"):
+        if f == "STA" and preceding == "y":
+            return RPS_ALT[(f, s, c)]
+        if f == "DYN" and preceding == "w":
+            return RPS_ALT[(f, s, c)]
+    return VR_AFFIX[(f, s, c)]
