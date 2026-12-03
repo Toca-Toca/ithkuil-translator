@@ -139,5 +139,5 @@ pytest -v
 ---
 
 <p align="center">
-  <strong>Tacco ❤️🐍 Python</strong>
+  <i>Built with 🐍 Python and ❤️ by <a href="https://github.com/Toca-Toca">Toca-Toca</a></i>
 </p>
